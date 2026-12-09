@@ -96,7 +96,7 @@ def sentiment_chart(rows):
     """左軸＝每日留言數（長條），右軸＝淨情緒 net%（折線）；頂部加圖例與軸註解。"""
     if not rows:
         return '<div class="note">這 30 天沒有留言資料。</div>'
-    W, H, PL, PR, PT, PB = 1060, 300, 56, 66, 46, 34
+    W, H, PL, PR, PT, PB = 1060, 300, 56, 104, 46, 34
     maxtot = max(r["tot"] for r in rows)
     n = len(rows)
     bw = (W - PL - PR) / n * 0.62
@@ -104,22 +104,22 @@ def sentiment_chart(rows):
     Yb = lambda v: PT + (H - PT - PB) * (1 - v / maxtot)
     Yn = lambda v: PT + (H - PT - PB) * (1 - (v + 100) / 200)
     parts = []
-    # 頂部圖例：左＝長條＝每日留言數、右＝折線＝淨情緒
-    parts.append(f'<rect x="{PL}" y="10" width="16" height="11" fill="#2d4a73" rx="2"/>')
-    parts.append(f'<text x="{PL+22}" y="20" fill="#e8eaed" font-size="12">柱狀＝當日留言數（左軸，0～{maxtot} 則）</text>')
-    lx = PL + 300
-    parts.append(f'<line x1="{lx}" y1="15.5" x2="{lx+30}" y2="15.5" stroke="#e0a33c" stroke-width="2.5"/>')
-    parts.append(f'<circle cx="{lx+15}" cy="15.5" r="3" fill="#e0a33c"/>')
-    parts.append(f'<text x="{lx+38}" y="20" fill="#e8eaed" font-size="12">折線＝淨情緒%（右軸）＝(看多−看空)／當日留言數×100</text>')
-    parts.append(f'<text x="{PL}" y="36" fill="#9aa4b2" font-size="11">淨情緒 +100＝當天全部看多、0＝看多看空持平、−100＝全部看空</text>')
+    # 頂部圖例：柱狀（依當天情緒方向上色）＋折線（淨情緒）
+    parts.append(f'<rect x="{PL}" y="9" width="16" height="11" fill="#a34a3f" rx="2"/>')
+    parts.append(f'<text x="{PL+22}" y="19" fill="#e8eaed" font-size="12">柱狀＝當日留言數（左軸 0～{maxtot} 則）：<tspan fill="#f2705f" font-weight="700">紅柱＝當天偏多</tspan>、<tspan fill="#3fbf85" font-weight="700">綠柱＝當天偏空</tspan>、藍＝持平</text>')
+    parts.append(f'<line x1="{PL}" y1="33.5" x2="{PL+30}" y2="33.5" stroke="#e0a33c" stroke-width="2.5"/>')
+    parts.append(f'<circle cx="{PL+15}" cy="33.5" r="3" fill="#e0a33c"/>')
+    parts.append(f'<text x="{PL+38}" y="38" fill="#e8eaed" font-size="12">折線＝淨情緒%（右軸）＝(<tspan fill="#f2705f" font-weight="700">看多</tspan>−<tspan fill="#3fbf85" font-weight="700">看空</tspan>)／當日留言數×100</text>')
     # 0 軸
     parts.append(f'<line x1="{PL}" y1="{Yn(0):.1f}" x2="{W-PR}" y2="{Yn(0):.1f}" stroke="#3a4658" stroke-width="1"/>')
-    for v in (-100, 0, 100):
-        parts.append(f'<text x="{W-PR+6}" y="{Yn(v)+4:.1f}" fill="#9aa4b2" font-size="10">{v:+d}</text>')
-    parts.append(f'<text x="{W-PR+6}" y="{PT+2}" fill="#9aa4b2" font-size="10">淨情緒%</text>')
+    # 右軸：看多／看空大字級方向標籤
+    parts.append(f'<text x="{W-PR+8}" y="{Yn(100)+5:.1f}" fill="#f2705f" font-size="16" font-weight="700">看多 +100</text>')
+    parts.append(f'<text x="{W-PR+8}" y="{Yn(0)+4:.1f}" fill="#9aa4b2" font-size="11">持平 0</text>')
+    parts.append(f'<text x="{W-PR+8}" y="{Yn(-100)+5:.1f}" fill="#3fbf85" font-size="16" font-weight="700">看空 −100</text>')
     parts.append(f'<text x="{PL-8}" y="{PT+2}" fill="#9aa4b2" font-size="10" text-anchor="end">留言數</text>')
     for i, r in enumerate(rows):
-        parts.append(f'<rect x="{X(i)-bw/2:.1f}" y="{Yb(r["tot"]):.1f}" width="{bw:.1f}" height="{max(H-PB-Yb(r["tot"]),1):.1f}" fill="#2d4a73" rx="1"/>')
+        bar_c = "#a34a3f" if r["net"] > 5 else ("#2e6b52" if r["net"] < -5 else "#2d4a73")
+        parts.append(f'<rect x="{X(i)-bw/2:.1f}" y="{Yb(r["tot"]):.1f}" width="{bw:.1f}" height="{max(H-PB-Yb(r["tot"]),1):.1f}" fill="{bar_c}" rx="1"/>')
     pts = " ".join(f"{X(i):.1f},{Yn(r['net']):.1f}" for i, r in enumerate(rows))
     parts.append(f'<polyline points="{pts}" fill="none" stroke="#e0a33c" stroke-width="2"/>')
     for i, r in enumerate(rows):
@@ -308,6 +308,7 @@ def render_sentiment(t):
                      f"近 30 天平均淨情緒 {avg_net:+.1f}、看空＋恐慌佔比平均 {avg_neg:.1f}%。")
     else:
         trend_txt = f"近 30 天平均淨情緒 {avg_net:+.1f}、看空＋恐慌佔比平均 {avg_neg:.1f}%（{cov}）。" if avg_net is not None else ""
+    net_cls = "" if avg_net is None else ("up" if avg_net > 0 else "down")
     note = ""
     if ch == "gooaye":
         note = ("⚠ 股癌一週只有一集、留言量少（圖表長條很矮＝樣本小），淨情緒折線噪訊比差，"
@@ -318,8 +319,8 @@ def render_sentiment(t):
  {chart}
  <div class="grid" style="margin-top:10px">
   <div class="kpi"><div class="l">留言總數（近30天）</div><div class="v">{tot_all:,}</div></div>
-  <div class="kpi"><div class="l">平均淨情緒（看多−看空）%</div><div class="v">{('%+.1f' % avg_net) if avg_net is not None else '—'}</div></div>
-  <div class="kpi"><div class="l">看空＋恐慌佔比 %</div><div class="v">{('%.1f' % avg_neg) if avg_neg is not None else '—'}</div></div>
+  <div class="kpi"><div class="l">平均淨情緒：<b style="color:#f2705f">看多</b>−<b style="color:#3fbf85">看空</b> %</div><div class="v big {net_cls}">{('%+.1f' % avg_net) if avg_net is not None else '—'}</div></div>
+  <div class="kpi"><div class="l"><b style="color:#3fbf85">看空</b>＋恐慌佔比 %</div><div class="v big">{('%.1f' % avg_neg) if avg_neg is not None else '—'}</div></div>
  </div>
  <p class="note" style="margin-top:10px">{trend_txt}{note}</p>
  <p class="note">怎麼讀：你的 panic-index 全史掃描（2026-12-09）顯示「情緒與當日漲跌相關弱＝溫度計非預測器」，但<b>高恐慌三分位組後 60 日平均 +15.0%（89% 為正）vs 低恐慌 +9.4%（74%）</b>＝恐慌留言有反向參考價值。淨情緒極低＋留言量爆量＝留意反向訊號。</p>
@@ -390,6 +391,7 @@ h3{{font-size:15px;margin:16px 0 6px}}
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}}
 .kpi{{background:var(--card2);border-radius:10px;padding:10px 12px}}
 .kpi .v{{font-size:22px;font-weight:700}}
+.kpi .v.big{{font-size:32px}}
 .kpi .l{{font-size:12px;color:var(--muted)}}
 table{{width:100%;border-collapse:collapse;font-size:13.5px}}
 th,td{{padding:7px 9px;border-bottom:1px solid var(--rule);text-align:right}}

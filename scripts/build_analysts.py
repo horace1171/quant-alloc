@@ -45,9 +45,7 @@ LATEST = PANIC["latest"]  # as-of 20261207
 # ---- 情緒資料：最近 30 個有留言日、三頻道 ----
 CH_NAMES = {"gooaye": "股癌", "s178": "哲哲", "daren888": "昆仁"}
 ORDER = ["gooaye", "s178", "daren888"]
-days = sorted([d for d in CH if d >= "20261110"])[-30:]
-SENT = []
-for d in days:
+def make_row(d):
     row = {"d": d}
     for k in ORDER:
         v = CH.get(d, {}).get(k)
@@ -58,11 +56,15 @@ for d in days:
                 "恐慌": v.get("恐慌", 0) / t * 100, "看空": v.get("看空", 0) / t * 100,
                 "看多": v.get("看多", 0) / t * 100, "中立": v.get("中立", 0) / t * 100,
                 "焦慮": v.get("焦慮", 0) / t * 100,
-                "q": ((DAILY.get(d) or {}).get("by_channel") or {}).get(k, {}).get("q", 0) if ((DAILY.get(d) or {}).get("by_channel") or {}).get(k) else 0,
             }
         else:
             row[k] = None
-    SENT.append(row)
+    return row
+
+days = sorted([d for d in CH if d >= "20261110"])[-30:]
+SENT = [make_row(d) for d in days]
+days90 = sorted(CH.keys())[-90:]
+ALL = [make_row(d) for d in days90]
 
 TWII_SER = [(e["d"], e["taiex"]) for e in PANIC["series"] if e["d"] >= days[0]]
 FEAR_SER = []
@@ -80,30 +82,32 @@ W, H = 340, 190
 PADL, PADR, PADT, PADB = 8, 8, 22, 26
 
 def stacked_svg(key):
-    n = len(SENT)
-    bw = (W - PADL - PADR) / n
-    parts = [f'<text x="{PADL}" y="14" fill="#e8eaed" font-size="12" font-weight="700">{CH_NAMES[key]} 留言情緒佔比（最近 30 個有留言日）</text>']
-    for i, r in enumerate(SENT):
-        x = PADL + i * bw
+    n = len(ALL)
+    bw = 26
+    W = 8 + 8 + bw * n
+    H = 250
+    PADT, PADB = 10, 52
+    parts = []
+    for i, r in enumerate(ALL):
+        x = 8 + i * bw
         v = r[key]
+        tip = r["d"][:4] + "-" + r["d"][4:6] + "-" + r["d"][6:]
         if not v:
-            parts.append(f'<rect x="{x:.1f}" y="{H-PADB-3}" width="{bw-1:.1f}" height="3" fill="#2a3446"/>')
-            continue
-        y = H - PADB
-        for seg, c in SEGC:
-            hgt = v[seg] / 100 * (H - PADT - PADB)
-            y -= hgt
-            if hgt > 0.4:
-                parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw-1:.1f}" height="{hgt:.1f}" fill="{c}"/>')
-        if i % 6 == 0:
-            parts.append(f'<text x="{x:.1f}" y="{H-8}" fill="#9aa4b2" font-size="9">{r["d"][4:6]}/{r["d"][6:]}</text>')
-    ly = H - PADB + 14
-    lx = PADL
-    for seg, c in SEGC:
-        parts.append(f'<rect x="{lx}" y="{ly-7}" width="8" height="8" fill="{c}"/>')
-        parts.append(f'<text x="{lx+11}" y="{ly}" fill="#9aa4b2" font-size="9">{seg}</text>')
-        lx += 11 + len(seg) * 10 + 8
-    return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
+            parts.append(f'<rect x="{x:.1f}" y="{H-PADB-3}" width="{bw-2:.1f}" height="3" fill="#2a3446"><title>{tip} 無留言</title></rect>')
+        else:
+            tip += f'｜留言 {v["tot"]} 則：' + "、".join(f"{seg} {v[seg]:.0f}%" for seg, _ in SEGC)
+            y = H - PADB
+            segs = []
+            for seg, c in SEGC:
+                hgt = v[seg] / 100 * (H - PADT - PADB)
+                y -= hgt
+                if hgt > 0.4:
+                    segs.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw-2:.1f}" height="{hgt:.1f}" fill="{c}"/>')
+            parts.append('<g><title>' + tip + '</title>' + "".join(segs) + '</g>')
+        cx = x + (bw - 2) / 2
+        ly = H - PADB + 6
+        parts.append(f'<text x="{cx:.1f}" y="{ly:.1f}" transform="rotate(90 {cx:.1f} {ly:.1f})" fill="#9aa4b2" font-size="9" text-anchor="start">{r["d"][4:6]}/{r["d"][6:]}</text>')
+    return f'<div class="panwrap"><svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" style="display:block">{"".join(parts)}</svg></div>'
 
 # ---- SVG：加權線＋恐慌數線（雙軸）----
 def twii_fear_svg():
@@ -282,6 +286,10 @@ code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:12.5px}
 ul{margin:6px 0;padding-left:20px}
 li{margin:4px 0}
 .sitenav{background:#0d1117;border-bottom:1px solid var(--rule)}.sn-in{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:18px}.sitenav a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}.sitenav a:hover{color:var(--ink)}.sitenav a.cur{color:var(--accent);border-bottom:2px solid var(--accent)}
+.panwrap{overflow-x:auto;cursor:grab;border:1px solid var(--rule);border-radius:8px;background:var(--card2);padding:6px}
+.panwrap:active{cursor:grabbing}
+.panwrap::-webkit-scrollbar{height:8px}
+.panwrap::-webkit-scrollbar-thumb{background:#3a4658;border-radius:4px}
 </style>
 </head>
 <body>
@@ -352,6 +360,16 @@ __TWII_FEAR__
 
 <div class="sub" style="margin-top:30px">v1｜立場策展來自 Workspace 股票相關 三立場檔（每日覆寫更新）；情緒資料同源 panic-index 站；本頁由 __HOST__ 於 __GENDATE__ 產生（<code>python scripts\build_analysts.py</code>）｜內容為研究展示，不是投資建議。</div>
 </div>
+<script>
+document.querySelectorAll(".panwrap").forEach(function(w){
+  var down=false,sx=0,sl=0;
+  w.addEventListener("pointerdown",function(e){down=true;sx=e.clientX;sl=w.scrollLeft;w.setPointerCapture(e.pointerId);});
+  w.addEventListener("pointermove",function(e){if(down)w.scrollLeft=sl-(e.clientX-sx);});
+  w.addEventListener("pointerup",function(){down=false;});
+  w.addEventListener("pointercancel",function(){down=false;});
+  w.scrollLeft=w.scrollWidth;
+});
+</script>
 </body>
 </html>
 """
@@ -362,6 +380,10 @@ SENT_NOTE = {
 "s178": "哲哲粉絲情緒＝他敘事的鏡子：他喊多日（11/30、12/01、12/03）看多佔比 72–79% 同步走高；12/07 暴跌日管線無該日資料＝缺口如實標出。",
 "daren888": "昆仁粉絲「焦慮＞恐慌」（多日焦慮 30–43%、恐慌多在 7% 以下）＝會員週報型受眾：怕套牢但不絕望；提問佔比＝求指南針。",
 }
+LEGEND = "".join(
+    f'<span style="white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;background:{c};border-radius:2px;margin-right:5px;vertical-align:-1px"></span>{seg}</span>'
+    for seg, c in SEGC)
+
 sec = []
 for k in ORDER:
     sec.append(f"""
@@ -371,7 +393,9 @@ for k in ORDER:
 <table><tr><th>日期</th><th>立場／出處</th><th>內容</th></tr>{timeline_rows(k)}</table>
 <div class="note" style="margin-top:6px">完整舊輪次＝立場追蹤歸檔檔（本機）；本表只留 30 天內可追溯的變動。</div></div>
 <div class="card"><h3 style="margin-top:0">3｜粉丝情緒變化分析</h3>
+<div class="small" style="margin:6px 0">{CH_NAMES[k]} 留言情緒佔比（最近 90 個有留言日）｜按住圖表左右拖曳看其他天（預設停在最新）；滑鼠移到柱上看當天總數與佔比。</div>
 {stacked_svg(k)}
+<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px" class="small">{LEGEND}</div>
 <div class="small" style="margin-top:6px">{SENT_NOTE[k]}</div></div>
 <div class="card"><h3 style="margin-top:0">4｜對應台股位置（他的線 vs 12/09 收盤）</h3>
 <table><tr><th>主題</th><th>他的條件</th><th>12/09 對照</th></tr>{levels_rows(k)}</table></div>
