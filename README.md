@@ -27,8 +27,14 @@ git add -A && git commit -m "..." && git push
 
 ```
 git config user.name  "horace-X870E"   # 這台（5090 家用大腦）
-git config user.name  "horace-B650"   # B650（另一台）
+git config user.name  "horace-Z790"    # 公司那台
 ```
+
+頁尾盖章名稱：`scripts\host_label.txt`（本機檔、不進 git）。這台放 `X870E`；另一台放它自己的電腦名。盖章優先序＝`QUANT_HOST` 環境變數 ＞ `host_label.txt` ＞ 電腦名稱。
+
+### 公司那台（Z790）一鍵設定
+
+repo 裡附 `setup_other_machine.cmd`：雙擊就會 clone repo、依那台的電腦名設好 git 身分與盖章標籤。不用另外傳檔案——clone 下來全部都在裡面。手動版＝上面三行 git config＋把電腦名寫進 `scripts\host_label.txt`。
 
 修改規則的正確順序：改 `scripts\backtest.py`（參數）或 `scripts\build_page.py`（文字）→ 重跑 → push。**不要手改 index.html**（下次重跑會被蓋掉）。
 

@@ -247,11 +247,25 @@ function render(live){
 """
 
 def f2(x): return f"{x*100:.2f}%"
+
+def _host():
+    """頁尾盖章用：QUANT_HOST 環境變數 ＞ scripts\host_label.txt（本機檔、不進 git）＞ 電腦名稱。"""
+    h = os.environ.get("QUANT_HOST")
+    if h:
+        return h.strip()
+    lbl = os.path.join(ROOT, "scripts", "host_label.txt")
+    if os.path.exists(lbl):
+        with open(lbl, encoding="utf-8") as f:
+            t = f.read().strip()
+            if t:
+                return t
+    return os.environ.get("COMPUTERNAME", "unknown")
+
 R_ = R
 rep = {
  "__PERIOD__": R["period"][0] + " ～ " + R["period"][1],
  "__GENDATE__": __import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M"),
- "__HOST__": os.environ.get("COMPUTERNAME", "unknown"),
+ "__HOST__": _host(),
  "__NOWDATE__": R["now"]["date"],
  "__CURVE_SVG__": curve_svg,
  "__S_CAGR__": f2(R["strat"]["cagr"]), "__S_VOL__": f"{R['strat']['vol']*100:.1f}%",
