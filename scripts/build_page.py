@@ -89,9 +89,10 @@ a{color:var(--accent)}
 code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:12.5px}
 ul{margin:6px 0;padding-left:20px}
 li{margin:3px 0}
-</style>
+.sitenav{background:#0d1117;border-bottom:1px solid var(--rule)}.sn-in{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:18px}.sitenav a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}.sitenav a:hover{color:var(--ink)}.sitenav a.cur{color:var(--accent);border-bottom:2px solid var(--accent)}</style>
 </head>
 <body>
+<nav class="sitenav"><div class="sn-in"><a href="https://horace1171.github.io/panic-index/">恐慌指數</a><a class="cur" href="https://horace1171.github.io/quant-alloc/">量化配置</a></div></nav>
 <div class="wrap">
 
 <h1>0050 × 0050正二 × 現金｜恐慌加碼・高點降槓桿</h1>
