@@ -1,0 +1,407 @@
+# -*- coding: utf-8 -*-
+r"""建「老師立場與粉絲情緒追蹤」網頁（teachers.html）。
+資料來源：
+- data\twii.json                ＝ ^TWII 日線（export_teacher_data.py 抓）
+- data\comments_sentiment.json  ＝ panic-index 三頻道留言 AI 判讀計數（近 45 天切片）
+- 腳本內的事件內容＝彙整自 股票相關\\ 三份立場追蹤檔（哲哲到 12/08、股癌到 EP720 12/05、
+  陳昆仁到 12/09 盤前；2026-12-09 版本）。往後更新：先更新立場檔，再改本腳本內容。
+用法：python scripts\build_teachers.py
+"""
+import json, os, datetime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "teachers.html")
+DATA = os.path.join(ROOT, "data")
+
+with open(os.path.join(DATA, "twii.json"), encoding="utf-8") as f:
+    TW = json.load(f)
+with open(os.path.join(DATA, "comments_sentiment.json"), encoding="utf-8") as f:
+    CS = json.load(f)
+
+# ---------- 大盤指標 ----------
+closes = [r["c"] for r in TW]
+dates = [r["d"] for r in TW]
+last, last_d = closes[-1], dates[-1]
+def chg(n):
+    return (closes[-1] / closes[-1 - n] - 1) * 100 if len(closes) > n else None
+win = closes[-250:] if len(closes) >= 250 else closes
+hi52 = max(win)
+hi52_i = len(closes) - 1 - win[::-1].index(hi52)
+hi52_d = dates[hi52_i]
+hi60 = max(closes[-60:])
+ma60 = sum(closes[-60:]) / 60
+ma240 = sum(closes[-240:]) / 240 if len(closes) >= 240 else None
+bear = hi52 * 0.8
+off_high = (last / hi60 - 1) * 100
+off_high52 = (last / hi52 - 1) * 100
+
+# ---------- 情緒統計（近 30 天） ----------
+def d2date(s):
+    return datetime.date(int(s[:4]), int(s[4:6]), int(s[6:]))
+today = d2date(last_d.replace("-", ""))
+cutoff30 = today - datetime.timedelta(days=30)
+cutoff15 = today - datetime.timedelta(days=15)
+
+CH_NAME = {"s178": "哲哲", "gooaye": "股癌", "daren888": "陳昆仁"}
+
+def sentiment_series(ch):
+    rows = []
+    for dstr, day in sorted(CS["by_day"].items()):
+        dt = d2date(dstr)
+        v = day.get(ch)
+        if not v or v.get("tot", 0) <= 0 or dt < cutoff30:
+            continue
+        tot = v["tot"]
+        neg = v.get("看空", 0) + v.get("恐慌", 0)
+        rows.append({
+            "d": dt, "tot": tot,
+            "net": (v.get("看多", 0) - v.get("看空", 0)) / tot * 100,
+            "negshare": neg / tot * 100,
+            "bull": v.get("看多", 0), "bear": v.get("看空", 0),
+        })
+    return rows
+
+def half_split(rows):
+    h1 = [r for r in rows if r["d"] < cutoff15]
+    h2 = [r for r in rows if r["d"] >= cutoff15]
+    def avg(x):
+        return sum(r["net"] for r in x) / len(x) if x else None
+    return avg(h1), avg(h2), len(h1), len(h2)
+
+# ---------- SVG  helpers ----------
+def twii_chart(n=45):
+    seg = TW[-n:]
+    vals = [r["c"] for r in seg]
+    W, H, PL, PR, PT, PB = 1060, 300, 60, 20, 16, 30
+    vmin = min(vals + [x for x in (ma240, bear) if x and min(vals) * 0.97 < x < max(vals) * 1.03])
+    vmax = max(vals + [x for x in (ma240, bear) if x and min(vals) * 0.97 < x < max(vals) * 1.03])
+    pad = (vmax - vmin) * 0.08
+    vmin, vmax = vmin - pad, vmax + pad
+    X = lambda i: PL + (W - PL - PR) * i / max(len(seg) - 1, 1)
+    Y = lambda v: PT + (H - PT - PB) * (1 - (v - vmin) / (vmax - vmin))
+    pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
+    parts = [f'<polyline points="{pts}" fill="none" stroke="#5aa9ff" stroke-width="2.5"/>']
+    for lv, c, lab in [(ma240, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
+                       (bear, "#c792ea", f"空頭線 {bear:,.0f}")]:
+        if lv and vmin < lv < vmax:
+            parts.append(f'<line x1="{PL}" y1="{Y(lv):.1f}" x2="{W-PR}" y2="{Y(lv):.1f}" stroke="{c}" stroke-width="1.5" stroke-dasharray="6 4"/>')
+            parts.append(f'<text x="{W-PR-4}" y="{Y(lv)-6:.1f}" fill="{c}" font-size="12" text-anchor="end">{lab}</text>')
+    parts.append(f'<text x="{PL}" y="{H-8}" fill="#9aa4b2" font-size="11">{seg[0]["d"]}</text>')
+    parts.append(f'<text x="{W-PR}" y="{H-8}" fill="#9aa4b2" font-size="11" text-anchor="end">{seg[-1]["d"]}（收 {last:,.0f}）</text>')
+    parts.append(f'<text x="{PL-8}" y="{PT+10}" fill="#9aa4b2" font-size="11" text-anchor="end">{vmax:,.0f}</text>')
+    parts.append(f'<text x="{PL-8}" y="{H-PB}" fill="#9aa4b2" font-size="11" text-anchor="end">{vmin:,.0f}</text>')
+    return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
+
+def sentiment_chart(rows):
+    """左軸＝每日留言數（長條），右軸＝淨情緒 net%（折線）。"""
+    if not rows:
+        return '<div class="note">這 30 天沒有留言資料。</div>'
+    W, H, PL, PR, PT, PB = 1060, 280, 56, 56, 16, 34
+    maxtot = max(r["tot"] for r in rows)
+    n = len(rows)
+    bw = (W - PL - PR) / n * 0.62
+    X = lambda i: PL + (W - PL - PR) * (i + 0.5) / n
+    Yb = lambda v: PT + (H - PT - PB) * (1 - v / maxtot)
+    Yn = lambda v: PT + (H - PT - PB) * (1 - (v + 100) / 200)
+    parts = []
+    # 0 軸
+    parts.append(f'<line x1="{PL}" y1="{Yn(0):.1f}" x2="{W-PR}" y2="{Yn(0):.1f}" stroke="#3a4658" stroke-width="1"/>')
+    for v in (-100, 100):
+        parts.append(f'<text x="{W-PR+6}" y="{Yn(v)+4:.1f}" fill="#9aa4b2" font-size="10">{v:+d}</text>')
+    for i, r in enumerate(rows):
+        c = "#3fbf85" if r["net"] >= 0 else "#f2705f"
+        parts.append(f'<rect x="{X(i)-bw/2:.1f}" y="{Yb(r["tot"]):.1f}" width="{bw:.1f}" height="{max(H-PB-Yb(r["tot"]),1):.1f}" fill="#2d4a73" rx="1"/>')
+    pts = " ".join(f"{X(i):.1f},{Yn(r['net']):.1f}" for i, r in enumerate(rows))
+    parts.append(f'<polyline points="{pts}" fill="none" stroke="#e0a33c" stroke-width="2"/>')
+    for i, r in enumerate(rows):
+        parts.append(f'<circle cx="{X(i):.1f}" cy="{Yn(r["net"]):.1f}" r="2.5" fill="#e0a33c"/>')
+    parts.append(f'<text x="{PL}" y="{H-10}" fill="#9aa4b2" font-size="11">{rows[0]["d"]:%m/%d}</text>')
+    parts.append(f'<text x="{W-PR}" y="{H-10}" fill="#9aa4b2" font-size="11" text-anchor="end">{rows[-1]["d"]:%m/%d}</text>')
+    parts.append(f'<text x="{PL-8}" y="{PT+10}" fill="#9aa4b2" font-size="10" text-anchor="end">{maxtot}</text>')
+    parts.append(f'<text x="{PL-8}" y="{H-PB}" fill="#9aa4b2" font-size="10" text-anchor="end">0</text>')
+    return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
+
+# ---------- 內容（彙整自三份立場檔，2026-12-09 版本） ----------
+T_GOO = {
+    "key": "gooaye", "name": "股癌", "handle": "gooaye",
+    "asof": "EP720（12/05）",
+    "ep": "EP720（2026-12-05）＋EP719（12/02）主軸",
+    "tone": "供應鏈視角（長料／短料、漲價故事、bottleneck）＋信用風險盯哨；不喊指數點位、只給解讀節點（季線警報線、有沒有破 7 月低點）。EP705 起無官方字幕→本地 ASR，引文一律 ⚠（單路）。",
+    "latest": [
+        ("現金 15–20%、自稱「極度保守」", "最低持仓八成以上的底線不變；「人是英雄錢是胆……恐惧来自现金不够」⚠；指導原則＝不用槓桿＋摳現金。"),
+        ("「現在應該是把預期報酬整個降下來的時刻」", "已看到輝達訂單鬆動⚠；「30 倍 50 倍的給法很難再看到了」——比他一貫「五折買好東西」口風明顯降調（異常記錄）。"),
+        ("這波最強＝衛星、資安、軟體，「錢往 software 跑」", "旁邊有很多夠便宜的硬體股仍有空間；「市場沒有完全失掉、只是換主軸」。"),
+        ("軟體股＝「渣男」警語", "無 PE 支撐、下來「没有什么叫 PE、没有支撑」、一路殺到腳踝，還有 Davis double-kill「讓人破人亡」⚠；紀律＝「不會允許部位跌到 3、50% 以上」。"),
+        ("台積電相對轉「貴」（EP719 異常）", "「台積電現在算是變貴的股票」⚠——理由＝中小跌到 5–7 倍的分母效應；他自己補註＝相對口徑、非立場反轉。"),
+        ("巴菲特離世與價值投資演進（EP719 專論）", "波克夏官方聲明 2026-12-01、享壽 96 歲（已查證）；他整理的可操作遺產＝價值投資也可以買右側、年報看什麼＝看大股東。"),
+        ("KESSE 專案＝NVIDIA Space Computing 正式命名", "但「別當利多出盡」；擁擠警訊＝「越有共識的東西下去越恐怖」、初期警訊＝恨天高目標價／TAM 亂喊。"),
+    ],
+    "timeline": [
+        ("11 月中下旬（EP715–718）", "Semi 視為反彈來做、「Semi 裡還是不少便宜好東西」；AI＝「小型中場休息」→目光移向 AMD／ASIC chain；老黃回任＝不確定性降低、屬 value add。", ""),
+        ("11/25 前後", "回任後的漲停＋大跌「＝浮額與槓桿洗乾淨、信仰消失→通常可期待反彈」⚠；無新點位。", ""),
+        ("12/02（EP719）", "台積電相對轉「貴」＝向來把台積電當「不是價值陷阱」的他第一次相對估值轉口径。", "anomaly"),
+        ("12/02–12/05（EP719–720）", "「把預期報酬整個降下來」＋現金 15–20%「極度保守」＝本期最保守的自述；軟體股「渣男」警語＝第一次對本波最強主軸講這種等級的警語。", "anomaly"),
+        ("大盤框架（期間不變）", "季線＝警報線：「反彈摸到季線附近立刻又軟掉＝這次可能真的就是要干大的」⚠；危險解除定義＝站上季線→橫行→再突破→幾天內沒掉下來。12/05 他自述指數「完全收復」⚠、季線測試尚未觸發。", ""),
+        ("待驗證", "12 月 FOMC；「摸季線再軟掉」測試尚未觸發；檔內所有 ⚠＝單路 ASR 未回影片核對。", "pend"),
+    ],
+    "levels_note": "股癌不喊點位，他的「位置」是節點式的：",
+    "levels": [
+        ("季線（MA60）", f"{ma60:,.0f} 點", f"現在 {last:,.0f} 點、{('在季線下方 ' + format(abs(last/ma60-1)*100, '.1f') + '%') if last < ma60 else '在季線上方'}——他的「摸季線再軟掉」測試尚未觸發。"),
+        ("危險解除定義", "站上季線→橫行→再突破→幾天內沒掉下來", "在那之前策略偏保守（他自己也說先求怎麼活過去）。"),
+        ("7 月低點基準", "11 月低點沒破 7 月低點→延續機率相對高", "「技術面破底＝底還沒出現」；不在同一位置建立太多部位。"),
+        ("他自己的部位", "現金 15–20% ⚠、最低持仓八成", "底線規則＝「就算现在是股灾」也這樣拿。"),
+    ],
+}
+
+T_JJ = {
+    "key": "s178", "name": "哲哲", "handle": "s178",
+    "asof": "12/08 字幕版",
+    "ep": "2026-12-08 字幕版【國安基金沒錢 擋不住了!】（12/09 場尚未上線）",
+    "tone": "四人中唯一把台股個股當主戰場、直接給價位者：對折／半價法（52 週高對折、「X 元以下＝老天爺送的禮物」）；同時喊大盤目標＋口號（1121 多頭歸隊、「賣股票＝輸」）。短線預測落空多次→引用他的預測先看結算、預設打折扣。",
+    "latest": [
+        ("「政府準備加碼國安基金」⚠＋自述「哲哲護盤小組近期要加碼0050」", "新聞轉述未覆核；自述救護車資金約 4～500 萬 ⚠。"),
+        ("記憶體明確可買宣言", "「記憶體最爛的時代已經過了」「記憶體相關可以買了」「明年記憶體的價格都已經確定了」⚠（未覆核）；「要不是三星的ETF成交量太少，不然我現在早就叫會員去買三星ETF」。"),
+        ("環球晶改等大盤", "「這個就看大盤哪天漲1000點的時候」＋強弱判準＝「前波黃仁勳漲停的價位要站上去」（點名環球晶、欣興、台達電）。"),
+        ("首次評 CPO（異常）", "「CPO這是我看過最唬爛的夢」「CPO是趨勢，不代表你那時候你買的CPO股票是對的」⚠；同一框架用於解釋新日興為何一直跌＝摺疊機還沒真正發酵。"),
+    ],
+    "timeline": [
+        ("11/20", "「這次真的台股比較慘」「跌6000點、1個月跌15000點、打7折」；呼籲救市「今天又砸了3000萬買台灣50」。", ""),
+        ("11/23", "黃仁勳回任「台股有救了」；護盤標的假設「拉聯發科 比較好拉一點點」。", ""),
+        ("11/24→11/25", "預測「明天很多股票會直接跳空漲停板」→11/25 大盤收跌 1,926.92 點（−4.80%）❌已破產；他全場不回應、直接換新論據。", "bad"),
+        ("12/01", "宣布 V 型反轉完成：「這一次漲6800點……我們已經完成V型反轉」；口號「1121多頭歸隊」照喊。", ""),
+        ("12/04", "目標口風首次軟化：「年底要5萬很難啦」（與他 12/02「明年5萬或年底5萬」相左）。", "anomaly"),
+        ("12/07", "雞排賭注（年底 5 萬）「勝率不到10%」（對照 12/03 自述 70% ⚠，連續降權）；「真正崩盤是真的跌到3萬點，但我覺得不到1%」⚠；「台股整組壞掉了」是自嘲（當日仍喊明年 6 萬）。", "anomaly"),
+        ("12/08", "「5萬點不太可能」；明年 6 萬不變「我喊6萬，六六六起來」；3 年後 10 萬點續喊；記憶體可買宣言＋CPO 首評。", ""),
+    ],
+    "levels_note": "哲哲的點位與口號，對照現在的大盤：",
+    "levels": [
+        ("年底 5 萬點（已降權）", f"50,000 點", f"現在 {last:,.0f} 點、差 {format((50000/last-1)*100, '.0f')}%；他 12/07 自給勝率「不到10%」⚠、12/08「不太可能」。"),
+        ("明年 6 萬點", f"60,000 點", f"差 {format((60000/last-1)*100, '.0f')}%；「明年台股代表字就六」。"),
+        ("3 年內 10 萬點", f"100,000 點", f"差 {format((100000/last-1)*100, '.0f')}%；口號「台股五萬點 台積三千元」。"),
+        ("「真正崩盤＝跌到 3 萬點」", f"30,000 點", f"他給的機率「不到1%」⚠；現在距空頭線 {bear:,.0f}（52週高×0.8）。"),
+        ("短線預測結算（引用前必讀）", "「明天絕對破低點」✓／「1120或1123瘋狂起漲」✓／「跳空漲停」❌／「星期五必跌」❌／「拉到4萬點以上」❌", "他自誇「每次預告100%正確」→與結算直接衝突，預設打折扣。"),
+    ],
+}
+
+T_CKR = {
+    "key": "daren888", "name": "陳昆仁（仁哥）", "handle": "daren888",
+    "asof": "12/09 盤前",
+    "ep": "2026-12-09 盤前（每交易日盤前＋盤後各一支；12/09 盤後尚未上線）",
+    "tone": "籌碼面優先（外資／投信／自營、融資餘額＝散戶溫度計）＋季線位階＋紅／黃／綠燈三分法＋「主力預判你的預判」五階段；結論主要以燈號與條件給出、具體買點區極少給。口頭禪＝「不要開槓桿、不要用融資、不要 all in」＋「留一些現金、你會有撿便宜的機會」。官方繁中字幕→引文照錄。",
+    "latest": [
+        ("明天（12/10）台積電營收公告＋大立光示警", "「萬一台積電營收沒有再創歷史新高」⚠；「台積電現在不到 15 倍」⚠＝超跌買點框架；「買在跌停板那天，3 個月不要看台積電」⚠。"),
+        ("HVDC 論點首次反轉（異常）", "12/03 用「輝達從 400 伏的高壓直流……台達電已經準備好」當正面論據，12/09 盤前改口「輝達的 800 伏 HVDC 遞延，結果台達電崩下來」⚠——同一題材讀反方向。"),
+        ("升息機率轉述 ⚠（內部矛盾、照錄）", "「4～4.25% 的機率已經來到了 95%之多」vs「升息 1 碼 50%、升息 2 碼有 2.5%」。"),
+        ("底部反轉 4 指標（12/08 盤前）⚠", "Fed／FOMC、輝達季報、台積電營收、CPI——他列的底部確認清單。"),
+    ],
+    "timeline": [
+        ("11/20", "限空令 2.0 上路；「主力預判你的預判」五階段框架成型（鎖定目標→提前佈局→觸發壓力→投信承壓→多殺多→空單獲利了結）。", ""),
+        ("11/21～11/25", "紅／黃／綠燈三分法起手→定案為選股框架：紅燈＝反彈果斷減碼或換股、黃燈＝降槓桿後續抱、綠燈＝續抱。", ""),
+        ("11/28", "「選後國安基金不會不護盤」；「留一些現金，因為你會有撿便宜的機會」。", ""),
+        ("11/30～12/04", "定性「V轉很難……目前看起來就是打底」；目標口風＝「至少看 5-6 萬沒有問題」「十萬點是我說的中長期的目標」。", ""),
+        ("12/01", "外資期貨空單近 11 萬口歷史新高＝套利新機制「吃投信的 ETF 的豆腐」→「外資空單不用怕」「不要以為可以去把外資軋空」。", ""),
+        ("12/02", "首次對單一給出具體買點區（健策 3653：跌破 3000 買→看 6000–7000）——他平常只給條件、不給價位。", "anomaly"),
+        ("12/05", "輝達延遲繳 10-Q＝他首次承認「這一次真的會是輝達的一個利空」（鬼故事框架第一個例外）；定調「內控重大缺失≠財報造假」；燈號：創意／南亞⚠／台燿＝黃燈。", "anomaly"),
+        ("12/07", "「台股再次失守了年線」（38,886）；補兩條規則＝投信高持股籌碼凌亂股要尊重賣壓、個股跌逾 30%＝主動式 ETF 被迫停損。", ""),
+        ("12/08", "「漲過 40～80% 的個股都會遇到短線獲利了結／解套賣壓」；底部反轉 4 指標；「趁反彈趕快換股票」⚠。", ""),
+        ("12/09", "HVDC 論點翻面；「逢低彎腰撿鑽石」重引；台積電營收公告前最後提醒。", "anomaly"),
+    ],
+    "levels_note": "仁哥的線與目標，對照現在的大盤：",
+    "levels": [
+        ("年線（MA240）", f"{ma240:,.0f} 點", f"12/07 他報「再次失守年線」（38,886）；現在 {last:,.0f} 點、{('仍在年線下方 ' + format(abs(last/ma240-1)*100, '.1f') + '%') if ma240 and last < ma240 else '已站回年線上方'}。"),
+        ("目標「至少看 5-6 萬」", f"50,000–60,000 點", f"差 {format((50000/last-1)*100, '.0f')}–{format((60000/last-1)*100, '.0f')}%；十萬點＝中長期目標。"),
+        ("健策 3653 買點區", "跌破 3,000 買→看 6,000–7,000", "12/09 盤中約 4,500（他檔內查證錨點）→買點區尚未觸發。"),
+        ("底部反轉 4 指標 ⚠", "Fed／FOMC、輝達季報、台積電營收（12/10）、CPI", "他列的確認清單；FOMC 與台積電營收都在 12/10 前後＝本週就是驗證窗口。"),
+        ("6488 燈號（你該追的一題）", "尚未給", "粉絲當場問、他沒回答；12/05 仍未給燈號——他在 11/24 只說「矽晶圓個股真的沒有任何的問題」「問題都是籌碼面干擾」。"),
+    ],
+}
+
+TEACHERS = [T_GOO, T_JJ, T_CKR]
+
+# ---------- 渲染 ----------
+def esc(s):
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+def render_latest(t):
+    items = "".join(
+        f'<li><b>{esc(h)}</b><br><span class="note">{esc(b)}</span></li>' for h, b in t["latest"])
+    return f'<ul style="margin-top:4px">{items}</ul>'
+
+TAGCLS = {"anomaly": "tag t-a", "bad": "tag t-x", "pend": "tag t-n"}
+TAGTXT = {"anomaly": "異常", "bad": "結算❌", "pend": "待驗證"}
+
+def render_timeline(t):
+    rows = []
+    for d, txt, tag in t["timeline"]:
+        tg = f' <span class="{TAGCLS[tag]}">{TAGTXT[tag]}</span>' if tag else ""
+        rows.append(f"<tr><td style='text-align:left;white-space:nowrap'>{esc(d)}{tg}</td><td style='text-align:left'>{esc(txt)}</td></tr>")
+    return f"<table><tr><th style='width:220px'>日期</th><th>立場變化（照立場檔，⚠＝未覆核）</th></tr>{''.join(rows)}</table>"
+
+def render_sentiment(t):
+    rows = sentiment_series(t["handle"])
+    ch = t["handle"]
+    tot_all = sum(r["tot"] for r in rows)
+    if rows:
+        avg_net = sum(r["net"] for r in rows) / len(rows)
+        avg_neg = sum(r["negshare"] for r in rows) / len(rows)
+        h1, h2, n1, n2 = half_split(rows)
+    else:
+        avg_net = avg_neg = h1 = h2 = None
+    cov = f"{len(rows)} 個有留言的日子" if rows else "無資料"
+    src = CS.get("source_generated_at", "?")
+    chart = sentiment_chart(rows)
+    if h1 is not None and h2 is not None:
+        diff = h2 - h1
+        trend = "前半月比後半月%s" % ("情緒走高" if diff > 0 else "情緒走低")
+        trend_txt = (f"前 15 天平均淨情緒 {h1:+.1f} → 後 15 天 {h2:+.1f}（{diff:+.1f}）＝{esc(trend)}。"
+                     f"近 30 天平均淨情緒 {avg_net:+.1f}、看空＋恐慌佔比平均 {avg_neg:.1f}%。")
+    else:
+        trend_txt = f"近 30 天平均淨情緒 {avg_net:+.1f}、看空＋恐慌佔比平均 {avg_neg:.1f}%（{cov}）。" if avg_net is not None else ""
+    note = ""
+    if ch == "gooaye":
+        note = ("⚠ 股癌一週只有一集、留言量少（圖表長條很矮＝樣本小），淨情緒折線噪訊比差，"
+                "解讀以「方向感」為主、不要單日引用。")
+    return f"""
+<div class="card">
+ <div class="sub">統計窗口＝近 30 天（{cov}）｜資料＝panic-index 每日 AI 判讀（來源更新至 {esc(str(src)[:16])}）｜判讀類別＝看多／看空／焦慮／恐慌／中立</div>
+ {chart}
+ <div class="grid" style="margin-top:10px">
+  <div class="kpi"><div class="l">留言總數（近30天）</div><div class="v">{tot_all:,}</div></div>
+  <div class="kpi"><div class="l">平均淨情緒（看多−看空）%</div><div class="v">{('%+.1f' % avg_net) if avg_net is not None else '—'}</div></div>
+  <div class="kpi"><div class="l">看空＋恐慌佔比 %</div><div class="v">{('%.1f' % avg_neg) if avg_neg is not None else '—'}</div></div>
+ </div>
+ <p class="note" style="margin-top:10px">{trend_txt}{note}</p>
+ <p class="note">怎麼讀：你的 panic-index 全史掃描（2026-12-09）顯示「情緒與當日漲跌相關弱＝溫度計非預測器」，但<b>高恐慌三分位組後 60 日平均 +15.0%（89% 為正）vs 低恐慌 +9.4%（74%）</b>＝恐慌留言有反向參考價值。淨情緒極低＋留言量爆量＝留意反向訊號。</p>
+</div>"""
+
+def render_levels(t):
+    rows = "".join(
+        f"<tr><td style='text-align:left'>{esc(a)}</td><td style='text-align:left;white-space:nowrap'>{esc(b)}</td><td style='text-align:left'>{esc(c)}</td></tr>"
+        for a, b, c in t["levels"])
+    return f"""<div class="sub" style="margin-bottom:6px">{esc(t["levels_note"])}</div>
+<table><tr><th style="width:230px">他的線／目標</th><th style="width:250px">數值</th><th>現在的位置</th></tr>{rows}</table>"""
+
+def teacher_panel(t, idx):
+    return f"""
+<div class="tabpanel" id="panel-{t['key']}" style="display:{'block' if idx==0 else 'none'}">
+ <div class="card" style="border-left:4px solid var(--accent)">
+  <h3 style="margin:0">{esc(t["name"])}｜最新：{esc(t["ep"])}</h3>
+  <div class="sub" style="margin-top:6px">{esc(t["tone"])}</div>
+ </div>
+ <h2>① 最新節目重點</h2>
+ <div class="card">{render_latest(t)}</div>
+ <h2>② 最近 30 天立場追蹤</h2>
+ <div class="card">{render_timeline(t)}
+  <div class="note" style="margin-top:8px">彙整自本機立場追蹤檔（截至 {esc(t["asof"])}）；「異常」＝立場檔異常記錄節＝他講了比較不一樣的話。</div>
+ </div>
+ <h2>③ 粉絲情緒變化分析</h2>
+ {render_sentiment(t)}
+ <h2>④ 對應台股位置</h2>
+ <div class="card">{render_levels(t)}</div>
+</div>"""
+
+def host_label():
+    h = os.environ.get("QUANT_HOST")
+    if h:
+        return h.strip()
+    lbl = os.path.join(ROOT, "scripts", "host_label.txt")
+    if os.path.exists(lbl):
+        with open(lbl, encoding="utf-8") as f:
+            t = f.read().strip()
+            if t:
+                return t
+    return os.environ.get("COMPUTERNAME", "unknown")
+
+gen = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+tabs = "".join(
+    f'<button class="tabbtn{" cur" if i==0 else ""}" onclick="showTab(\'{t["key"]}\')">{esc(t["name"])}</button>'
+    for i, t in enumerate(TEACHERS))
+panels = "".join(teacher_panel(t, i) for i, t in enumerate(TEACHERS))
+
+ma240_txt = f"{ma240:,.0f}" if ma240 else "資料不足"
+html = f"""<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>老師立場與粉絲情緒追蹤｜股癌・哲哲・陳昆仁</title>
+<style>
+:root{{--bg:#12161d;--card:#1b2230;--card2:#202939;--ink:#e8eaed;--muted:#9aa4b2;--accent:#5aa9ff;--up:#f2705f;--down:#3fbf85;--warn:#e6b055;--rule:#2a3446}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.65}}
+.wrap{{max-width:1100px;margin:0 auto;padding:24px 16px 60px}}
+h1{{font-size:26px;margin:8px 0 4px}}
+h2{{font-size:19px;margin:34px 0 10px;border-left:4px solid var(--accent);padding-left:10px}}
+h3{{font-size:15px;margin:16px 0 6px}}
+.sub{{color:var(--muted);font-size:13px}}
+.card{{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:16px;margin:12px 0}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}}
+.kpi{{background:var(--card2);border-radius:10px;padding:10px 12px}}
+.kpi .v{{font-size:22px;font-weight:700}}
+.kpi .l{{font-size:12px;color:var(--muted)}}
+table{{width:100%;border-collapse:collapse;font-size:13.5px}}
+th,td{{padding:7px 9px;border-bottom:1px solid var(--rule);text-align:right}}
+th:first-child,td:first-child{{text-align:left}}
+th{{color:var(--muted);font-weight:600;background:var(--card2)}}
+tr:hover td{{background:rgba(90,169,255,.05)}}
+.tag{{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}}
+.t-a{{background:#3a1d24;color:#ff8f7d}}.t-x{{background:#33243a;color:#c792ea}}.t-n{{background:#232b3a;color:#9aa4b2}}
+.up{{color:var(--up)}}.down{{color:var(--down)}}.warn{{color:var(--warn)}}
+.note{{color:var(--muted);font-size:12.5px}}
+.small{{font-size:12.5px;color:var(--muted)}}
+a{{color:var(--accent)}}
+code{{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:12.5px}}
+ul{{margin:6px 0;padding-left:20px}}
+li{{margin:8px 0}}
+.tabbtn{{background:var(--card2);color:var(--muted);border:1px solid var(--rule);border-radius:10px 10px 0 0;padding:10px 22px;font-size:15px;font-weight:700;cursor:pointer;margin-right:6px}}
+.tabbtn.cur{{background:var(--card);color:var(--accent);border-bottom:2px solid var(--accent)}}
+.sitenav{{background:#0d1117;border-bottom:1px solid var(--rule)}}.sn-in{{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:18px}}.sitenav a{{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}}.sitenav a:hover{{color:var(--ink)}}.sitenav a.cur{{color:var(--accent);border-bottom:2px solid var(--accent)}}
+</style>
+</head>
+<body>
+<nav class="sitenav"><div class="sn-in"><a href="https://horace1171.github.io/panic-index/">恐慌指數</a><a href="https://horace1171.github.io/quant-alloc/">量化配置</a><a class="cur" href="https://horace1171.github.io/quant-alloc/teachers.html">老師立場</a></div></nav>
+<div class="wrap">
+
+<h1>老師立場與粉絲情緒追蹤</h1>
+<div class="sub">股癌・哲哲・陳昆仁｜立場彙整自本機立場追蹤檔（股癌 EP720／哲哲 12/08／陳昆仁 12/09 盤前）｜留言情緒＝panic-index 每日 AI 判讀｜產生：{gen}</div>
+
+<h2>大盤位置快照</h2>
+<div class="card">
+ <div class="grid">
+  <div class="kpi"><div class="l">加權指數（{last_d} 收盤）</div><div class="v">{last:,.2f}</div></div>
+  <div class="kpi"><div class="l">近 20 個交易日</div><div class="v {'up' if chg(20) and chg(20)>0 else 'down'}">{chg(20):+.1f}%</div></div>
+  <div class="kpi"><div class="l">距 60 日高點</div><div class="v">{off_high:+.1f}%</div></div>
+  <div class="kpi"><div class="l">距 52 週高（{hi52_d}）</div><div class="v">{off_high52:+.1f}%</div></div>
+ </div>
+ <div class="grid" style="margin-top:10px">
+  <div class="kpi"><div class="l">季線 MA60</div><div class="v">{ma60:,.0f}（{(last/ma60-1)*100:+.1f}%）</div></div>
+  <div class="kpi"><div class="l">年線 MA240</div><div class="v">{ma240_txt}（{(last/ma240-1)*100:+.1f}%）</div></div>
+  <div class="kpi"><div class="l">空頭線（52週高×0.8）</div><div class="v">{bear:,.0f}</div></div>
+  <div class="kpi"><div class="l">52 週高點</div><div class="v">{hi52:,.0f}</div></div>
+ </div>
+ <div style="margin-top:14px">{twii_chart()}</div>
+ <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）。三位老師的線位與目標在各自分頁④對照。</div>
+</div>
+
+<h2>分頁</h2>
+<div style="margin-top:8px">{tabs}</div>
+{panels}
+
+<div class="sub" style="margin-top:30px">⚠＝立場檔標記的「未覆核／單路 ASR」引文，引用前要回影片核對｜本頁彙整版本日＝2026-12-09｜由 <code>{host_label()}</code> 於 {gen} 產生（scripts\\build_teachers.py）｜內容為影片分析整理，不是投資建議。</div>
+</div>
+<script>
+function showTab(k){{
+  document.querySelectorAll('.tabpanel').forEach(p=>p.style.display='none');
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('cur'));
+  document.getElementById('panel-'+k).style.display='block';
+  const names={{'gooaye':'股癌','s178':'哲哲','daren888':'陳昆仁（仁哥）'}};
+  document.querySelectorAll('.tabbtn').forEach(b=>{{if(b.textContent===names[k])b.classList.add('cur');}});
+}}
+</script>
+</body>
+</html>
+"""
+
+with open(OUT, "w", encoding="utf-8") as f:
+    f.write(html)
+print("written", OUT, len(html), "bytes")

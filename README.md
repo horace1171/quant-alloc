@@ -6,18 +6,23 @@
 ## 檔案結構
 
 - `index.html` — 成品頁（由 scripts\build_page.py 產生，不要手改）
+- `teachers.html` — 老師立場與粉絲情緒頁（由 scripts\build_teachers.py 產生，不要手改）
 - `scripts\fetch_prices.py` — 抓 0050／00631L／VIX 全史日線到 `data\`（任何有 Python 的機器可跑）
+- `scripts\export_teacher_data.py` — 抓 ^TWII 日線＋從 panic-index 的 channels.json 切片留言情緒計數到 `data\`
 - `scripts\backtest.py` — 回測＋參數掃描＋消融實驗 → `bt_result.json`
 - `scripts\build_page.py` — 產生 `index.html`（頁尾自動蓋「哪台電腦＋何時產生」）
-- `data\` — 價格資料 JSON
+- `scripts\build_teachers.py` — 產生 `teachers.html`（立場內容彙整在腳本內；更新流程＝先更新立場檔→改腳本內容→重跑）
+- `data\` — 價格資料 JSON（e0050／e00631L／evix／twii）＋ comments_sentiment.json（留言情緒切片）
 - `bt_result.json` — 回測結果（由 backtest.py 產生）
 
 ## 重跑流程（任何一台）
 
 ```
 python scripts\fetch_prices.py      # 更新價格資料（可選）
+python scripts\export_teacher_data.py  # 更新 ^TWII 與留言情緒資料（老師立場頁用）
 python scripts\backtest.py          # 重跑回測
 python scripts\build_page.py        # 重新產生 index.html
+python scripts\build_teachers.py    # 重新產生 teachers.html
 git add -A && git commit -m "..." && git push
 ```
 
