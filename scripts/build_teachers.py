@@ -93,10 +93,10 @@ def twii_chart(n=45):
     return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
 
 def sentiment_chart(rows):
-    """左軸＝每日留言數（長條），右軸＝淨情緒 net%（折線）。"""
+    """左軸＝每日留言數（長條），右軸＝淨情緒 net%（折線）；頂部加圖例與軸註解。"""
     if not rows:
         return '<div class="note">這 30 天沒有留言資料。</div>'
-    W, H, PL, PR, PT, PB = 1060, 280, 56, 56, 16, 34
+    W, H, PL, PR, PT, PB = 1060, 300, 56, 66, 46, 34
     maxtot = max(r["tot"] for r in rows)
     n = len(rows)
     bw = (W - PL - PR) / n * 0.62
@@ -104,12 +104,21 @@ def sentiment_chart(rows):
     Yb = lambda v: PT + (H - PT - PB) * (1 - v / maxtot)
     Yn = lambda v: PT + (H - PT - PB) * (1 - (v + 100) / 200)
     parts = []
+    # 頂部圖例：左＝長條＝每日留言數、右＝折線＝淨情緒
+    parts.append(f'<rect x="{PL}" y="10" width="16" height="11" fill="#2d4a73" rx="2"/>')
+    parts.append(f'<text x="{PL+22}" y="20" fill="#e8eaed" font-size="12">柱狀＝當日留言數（左軸，0～{maxtot} 則）</text>')
+    lx = PL + 300
+    parts.append(f'<line x1="{lx}" y1="15.5" x2="{lx+30}" y2="15.5" stroke="#e0a33c" stroke-width="2.5"/>')
+    parts.append(f'<circle cx="{lx+15}" cy="15.5" r="3" fill="#e0a33c"/>')
+    parts.append(f'<text x="{lx+38}" y="20" fill="#e8eaed" font-size="12">折線＝淨情緒%（右軸）＝(看多−看空)／當日留言數×100</text>')
+    parts.append(f'<text x="{PL}" y="36" fill="#9aa4b2" font-size="11">淨情緒 +100＝當天全部看多、0＝看多看空持平、−100＝全部看空</text>')
     # 0 軸
     parts.append(f'<line x1="{PL}" y1="{Yn(0):.1f}" x2="{W-PR}" y2="{Yn(0):.1f}" stroke="#3a4658" stroke-width="1"/>')
-    for v in (-100, 100):
+    for v in (-100, 0, 100):
         parts.append(f'<text x="{W-PR+6}" y="{Yn(v)+4:.1f}" fill="#9aa4b2" font-size="10">{v:+d}</text>')
+    parts.append(f'<text x="{W-PR+6}" y="{PT+2}" fill="#9aa4b2" font-size="10">淨情緒%</text>')
+    parts.append(f'<text x="{PL-8}" y="{PT+2}" fill="#9aa4b2" font-size="10" text-anchor="end">留言數</text>')
     for i, r in enumerate(rows):
-        c = "#3fbf85" if r["net"] >= 0 else "#f2705f"
         parts.append(f'<rect x="{X(i)-bw/2:.1f}" y="{Yb(r["tot"]):.1f}" width="{bw:.1f}" height="{max(H-PB-Yb(r["tot"]),1):.1f}" fill="#2d4a73" rx="1"/>')
     pts = " ".join(f"{X(i):.1f},{Yn(r['net']):.1f}" for i, r in enumerate(rows))
     parts.append(f'<polyline points="{pts}" fill="none" stroke="#e0a33c" stroke-width="2"/>')
@@ -117,7 +126,7 @@ def sentiment_chart(rows):
         parts.append(f'<circle cx="{X(i):.1f}" cy="{Yn(r["net"]):.1f}" r="2.5" fill="#e0a33c"/>')
     parts.append(f'<text x="{PL}" y="{H-10}" fill="#9aa4b2" font-size="11">{rows[0]["d"]:%m/%d}</text>')
     parts.append(f'<text x="{W-PR}" y="{H-10}" fill="#9aa4b2" font-size="11" text-anchor="end">{rows[-1]["d"]:%m/%d}</text>')
-    parts.append(f'<text x="{PL-8}" y="{PT+10}" fill="#9aa4b2" font-size="10" text-anchor="end">{maxtot}</text>')
+    parts.append(f'<text x="{PL-8}" y="{PT+14}" fill="#9aa4b2" font-size="10" text-anchor="end">{maxtot}</text>')
     parts.append(f'<text x="{PL-8}" y="{H-PB}" fill="#9aa4b2" font-size="10" text-anchor="end">0</text>')
     return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
 
