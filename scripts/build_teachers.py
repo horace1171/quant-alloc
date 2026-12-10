@@ -417,7 +417,7 @@ li{{margin:8px 0}}
 </style>
 </head>
 <body>
-<nav class="sitenav"><div class="sn-in"><a href="https://horace1171.github.io/panic-index/">恐慌指數</a><a href="https://horace1171.github.io/quant-alloc/">量化配置</a><a class="cur" href="https://horace1171.github.io/quant-alloc/teachers.html">老師立場</a><a href="https://horace1171.github.io/quant-alloc/analysts.html">立場研究版</a></div></nav>
+<nav class="sitenav"><div class="sn-in"><a href="https://horace1171.github.io/panic-index/">恐慌指數</a><a href="https://horace1171.github.io/panic-index/ptt.html">PTT情緒</a><a href="https://horace1171.github.io/quant-alloc/">量化配置</a><a class="cur" href="https://horace1171.github.io/quant-alloc/teachers.html">老師立場</a><a href="https://horace1171.github.io/quant-alloc/analysts.html">立場研究版</a></div></nav>
 <div class="wrap">
 
 <h1>老師立場與粉絲情緒追蹤</h1>

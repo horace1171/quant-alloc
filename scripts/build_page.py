@@ -92,7 +92,7 @@ li{margin:3px 0}
 .sitenav{background:#0d1117;border-bottom:1px solid var(--rule)}.sn-in{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:18px}.sitenav a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}.sitenav a:hover{color:var(--ink)}.sitenav a.cur{color:var(--accent);border-bottom:2px solid var(--accent)}</style>
 </head>
 <body>
-<nav class="sitenav"><div class="sn-in"><a href="https://horace1171.github.io/panic-index/">恐慌指數</a><a class="cur" href="https://horace1171.github.io/quant-alloc/">量化配置</a><a href="https://horace1171.github.io/quant-alloc/teachers.html">老師立場</a><a href="https://horace1171.github.io/quant-alloc/analysts.html">立場研究版</a></div></nav>
+<nav class="sitenav"><div class="sn-in"><a href="https://horace1171.github.io/panic-index/">恐慌指數</a><a href="https://horace1171.github.io/panic-index/ptt.html">PTT情緒</a><a class="cur" href="https://horace1171.github.io/quant-alloc/">量化配置</a><a href="https://horace1171.github.io/quant-alloc/teachers.html">老師立場</a><a href="https://horace1171.github.io/quant-alloc/analysts.html">立場研究版</a></div></nav>
 <div class="wrap">
 
 <h1>0050 × 0050正二 × 現金｜恐慌加碼・高點降槓桿</h1>
