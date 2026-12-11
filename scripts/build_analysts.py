@@ -37,10 +37,11 @@ p0050 = {
     "d": d0050, "last": c0050[-1], "ma20": ma(c0050, 20), "ma200": ma(c0050, 200),
     "dd60": (c0050[-1] / max(c0050[-60:]) - 1) * 100,
 }
-TWII = {"d": "2026-12-09", "last": 38633.29, "chg": -0.88, "ma20": 39977.9, "ma60": 44305.4,
-        "dd60": -22.46, "hi60": 49822.55}
-
-LATEST = PANIC["latest"]  # as-of 20261207
+LATEST = PANIC["latest"]
+_twser = [e["taiex"] for e in PANIC["series"]]
+TWII = {"d": LATEST["d"], "last": LATEST["taiex"], "chg": LATEST["chg"],
+        "ma20": sum(_twser[-20:]) / 20, "ma60": sum(_twser[-60:]) / 60,
+        "dd60": LATEST["dd60"], "hi60": max(_twser[-60:])}
 
 # ---- 情緒資料：最近 30 個有留言日、三頻道 ----
 CH_NAMES = {"gooaye": "股癌", "s178": "哲哲", "daren888": "昆仁"}
@@ -61,7 +62,7 @@ def make_row(d):
             row[k] = None
     return row
 
-days = sorted([d for d in CH if d >= "20261110"])[-30:]
+days = sorted(CH)[-30:]
 SENT = [make_row(d) for d in days]
 days90 = sorted(CH.keys())[-90:]
 ALL = [make_row(d) for d in days90]
@@ -297,28 +298,21 @@ li{margin:4px 0}
 <div class="wrap">
 
 <h1>老師立場追蹤｜股癌・哲哲・昆仁 × 粉絲留言情緒 × 台股位置</h1>
-<div class="sub">立場研究版｜與家用機 <a href="https://horace1171.github.io/quant-alloc/teachers.html">teachers.html</a> 並存：三頻道明細見該頁，本頁偏研究視角（共識卡／漂移快照／數值牆／跨圖／外站建議）｜最近 30 天（11/10–12/09）｜產生：__GENDATE__（__HOST__）｜⚠＝未核／ASR 破碎</div>
+<div class="sub">立場研究版｜與家用機 <a href="https://horace1171.github.io/quant-alloc/teachers.html">teachers.html</a> 並存：三頻道明細見該頁，本頁偏研究視角（共識卡／漂移快照／數值牆／跨圖／外站建議）｜最近 30 天（__W0__–__W1__）｜產生：__GENDATE__（__HOST__）｜⚠＝未核／ASR 破碎</div>
 
 <div class="card">
 <h3 style="margin-top:0">方法論（先讀）</h3>
 <ul class="small">
 <li><b>立場來源</b>：三頻道影片逐字稿／官方字幕（本地 ASR 之簡體破碎處一律標 ⚠ASR）；每條標日期＋集數出處。</li>
 <li><b>情緒來源</b>：panic-index 站三頻道 YouTube 留言 AI 盲測（每日 06:00／18:00 更新）；情緒 as-of＝__SENSEASOF__。</li>
-<li><b>位置來源</b>：Yahoo 日線（0050 至 __D0050__；加權至 12/09）；均線為收盘簡單平均。</li>
+<li><b>位置來源</b>：Yahoo 日線（0050 至 __D0050__；加權至 __TWID__）；均線為收盘簡單平均。</li>
 <li><b>判讀慣例</b>：n&lt;30 的百分比標誤差（±10–15pp）、不引用為結論；「他唸的消息」與「可核對事實」分層標；立場標籤＝偏多／偏慎／中立／被否定，是摘要、不是預測。</li>
 </ul>
 </div>
 
 <h2>① 現在的位置（位置數值牆）</h2>
-<div class="grid">
-<div class="kpi"><div class="l">加權收盘 12/09</div><div class="v">38,633</div><div class="l up">−0.88%（12/07 −5.07% 後第二根黑K）</div></div>
-<div class="kpi"><div class="l">距 60 日高點</div><div class="v warn">−22.5%</div><div class="l">閘門達標（≥10%）；0050 −22.3%</div></div>
-<div class="kpi"><div class="l">0050 vs 200日均線</div><div class="v down">−6.9%</div><div class="l">90.5 vs 97.25＝R 層條件成立</div></div>
-<div class="kpi"><div class="l">前一晚 VIX（百分位）</div><div class="v">21.67（84）</div><div class="l">as-of __SENSEASOF__</div></div>
-<div class="kpi"><div class="l">恐慌溫度</div><div class="v">60</div><div class="l">＜80＝情緒未確認</div></div>
-<div class="kpi"><div class="l">價格規則分層</div><div class="v"><span class="tag t-p3">P3</span> <span class="tag t-r">R</span></div><div class="l">優先序 P3＞R；情緒未確認→照規則降一層＝<b>P2 執行</b></div></div>
-</div>
-<div class="note" style="margin-top:8px">「價格已到 P3、情緒只有 60」＝這頁最重要的矛盾點：恐慌加碼規則的雙重確認沒過，所以照量化配置頁的規則是「降一層、保守執行」。完整規則見 <a href="https://horace1171.github.io/quant-alloc/">量化配置頁</a>。</div>
+__KPIWALL__
+<div class="note" style="margin-top:8px">__NOTE1__</div>
 
 <h2>② 三老師共識卡（12/07–12/09 快照）</h2>
 <div class="card">
@@ -348,7 +342,7 @@ __TWII_FEAR__
 <div class="note" style="margin-top:6px">紅＝加權收盘（左軸）；紫虛線＝三頻道「恐慌」留言數合計（右軸）。11/20–11/27 加權崩落段恐慌數暴增（11/23 事件日 tot 2,377）；12/07 第二根黑K 恐慌數回升但遠低於 11 月 peak。各頻道拆分堆疊柱見上方各頻道卡。</div>
 </div>
 
-<div class="note">加權 38,633（12/09）：MA20 39,978（−3.4%）下、MA60 44,305（−12.8%）下、60 日高 49,823。各老師「他的線 vs 現價」見上方各頻道卡第 4 欄；「條件成立」＝老師自己給的線與收盤的對照，不是建議。</div>
+<div class="note">__TWIINOTE__</div>
 
 <h2>⑥ 外站研究：這頁與姊妹頁可以怎麼改（2026-12-09 調研）</h2>
 <div class="card"><ul class="small">
@@ -376,13 +370,48 @@ document.querySelectorAll(".panwrap").forEach(function(w){
 
 # ---- per-channel sections ----
 SENT_NOTE = {
-"gooaye": "股癌頻道留言量極小且非日更（30 日內僅 9 天有資料、每日 n 5–67）→ 情緒只看事件日（11/23 恐慌佔比 29.9%、12/07 再看多又看空各半）；n&lt;30 的百分比不引用為結論。",
-"s178": "哲哲粉絲情緒＝他敘事的鏡子：他喊多日（11/30、12/01、12/03）看多佔比 72–79% 同步走高；12/07 暴跌日管線無該日資料＝缺口如實標出。",
+"gooaye": "股癌頻道留言量極小且非日更（30 日內僅 11 天有資料、每日 n 5–67）→ 情緒只看事件日（11/23 恐慌佔比 29.9%、12/07 再看多又看空各半）；n&lt;30 的百分比不引用為結論。",
+"s178": "哲哲粉絲情緒＝他敘事的鏡子：他喊多日（11/30、12/01、12/03）看多佔比 72–79% 同步走高；12/07 暴跌日留言放大到 144 則；12/08 起留言量骤降到個位數～23（n 小、比例僅供參考不引用為結論）。",
 "daren888": "昆仁粉絲「焦慮＞恐慌」（多日焦慮 30–43%、恐慌多在 7% 以下）＝會員週報型受眾：怕套牢但不絕望；提問佔比＝求指南針。",
 }
 LEGEND = "".join(
     f'<span style="white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;background:{c};border-radius:2px;margin-right:5px;vertical-align:-1px"></span>{seg}</span>'
     for seg, c in SEGC)
+
+# ---- 動態數據牆（全部由最新資料計算，不寫死）----
+def _md(d): return f"{d[4:6]}/{d[6:]}"
+TWID = _md(TWII["d"])
+_sof = f"{LATEST['d'][:4]}-{LATEST['d'][4:6]}-{LATEST['d'][6:]}"
+_dd, _vx, _temp = TWII["dd60"], LATEST["vix"], LATEST["temp"]
+if _dd <= -20 or (_dd <= -12 and _vx >= 30): _tier = "P3"
+elif _dd <= -15: _tier = "P2"
+elif _dd <= -10: _tier = "P1"
+else: _tier = "—"
+_TCLS = {"P3": "t-p3", "P2": "t-p2", "P1": "t-p1", "—": "t-n"}
+_r = p0050["last"] < p0050["ma200"]
+_p0ma = (p0050["last"] / p0050["ma200"] - 1) * 100
+_tdown = {"P3": "P2", "P2": "P1", "P1": "—", "—": "—"}
+_exec = _tdown[_tier] if _temp < 80 else _tier
+_gate = "閘門達標（≥10%）" if LATEST.get("gate") else "閘門未達標"
+_tagcls = "up" if TWII["chg"] >= 0 else "down"
+KPIWALL = (
+    '<div class="grid">'
+    f'<div class="kpi"><div class="l">加權收盘 {TWID}</div><div class="v">{TWII["last"]:,.0f}</div><div class="l {_tagcls}">{TWII["chg"]:+.2f}%</div></div>'
+    f'<div class="kpi"><div class="l">距 60 日高點</div><div class="v warn">{_dd:.1f}%</div><div class="l">{_gate}；0050 {p0050["dd60"]:.1f}%</div></div>'
+    f'<div class="kpi"><div class="l">0050 vs 200日均線</div><div class="v {"down" if _p0ma < 0 else "up"}">{_p0ma:+.1f}%</div><div class="l">{p0050["last"]:.1f} vs {p0050["ma200"]:.2f}' + ('＝R 層條件成立' if _r else '') + '</div></div>'
+    f'<div class="kpi"><div class="l">VIX（百分位）</div><div class="v">{_vx:.2f}（{LATEST["vixp"]:.0f}）</div><div class="l">as-of {_sof}</div></div>'
+    f'<div class="kpi"><div class="l">恐慌溫度</div><div class="v">{_temp}</div><div class="l">' + ('＜80＝情緒未確認' if _temp < 80 else '≥80＝情緒確認') + '</div></div>'
+    f'<div class="kpi"><div class="l">價格規則分層</div><div class="v"><span class="tag {_TCLS[_tier]}">{_tier}</span>' + (' <span class="tag t-r">R</span>' if _r else '') + '</div><div class="l">優先序 ' + (f'{_tier}＞R' if _r else _tier) + ('；情緒未確認→照規則降一層＝' if _temp < 80 else '；情緒確認＝') + f'<b>{_exec} 執行</b></div></div>'
+    '</div>')
+if _temp < 80:
+    NOTE1 = (f'「價格已到 {_tier}、情緒只有 {_temp}」＝這頁最重要的矛盾點：恐慌加碼規則的雙重確認沒過，'
+             f'所以照量化配置頁的規則是「降一層、保守執行」（{_exec} 執行）。完整規則見 <a href="https://horace1171.github.io/quant-alloc/">量化配置頁</a>。')
+else:
+    NOTE1 = (f'價格 {_tier} 與情緒 {_temp}（≥80）雙確認通過＝照 {_tier} 正常執行。'
+             f'完整規則見 <a href="https://horace1171.github.io/quant-alloc/">量化配置頁</a>。')
+TWIINOTE = (f'加權 {TWII["last"]:,.0f}（{TWID}）：MA20 {TWII["ma20"]:,.0f}（{(TWII["last"]/TWII["ma20"]-1)*100:+.1f}%）、'
+            f'MA60 {TWII["ma60"]:,.0f}（{(TWII["last"]/TWII["ma60"]-1)*100:+.1f}%）、60 日高 {TWII["hi60"]:,.0f}。'
+            f'各老師「他的線 vs 現價」見上方各頻道卡第 4 欄；「條件成立」＝老師自己給的線與收盤的對照，不是建議。')
 
 sec = []
 for k in ORDER:
@@ -397,19 +426,21 @@ for k in ORDER:
 {stacked_svg(k)}
 <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px" class="small">{LEGEND}</div>
 <div class="small" style="margin-top:6px">{SENT_NOTE[k]}</div></div>
-<div class="card"><h3 style="margin-top:0">4｜對應台股位置（他的線 vs 12/09 收盤）</h3>
-<table><tr><th>主題</th><th>他的條件</th><th>12/09 對照</th></tr>{levels_rows(k)}</table></div>
+<div class="card"><h3 style="margin-top:0">4｜對應台股位置（他的線 vs {TWID} 收盤）</h3>
+<table><tr><th>主題</th><th>他的條件</th><th>{TWID} 對照</th></tr>{levels_rows(k)}</table></div>
 """)
 channels_html = "".join(sec)
 
 levels_html = "".join(f"""
 <div class="card"><h3 style="margin-top:0">{CH_NAMES[k]}</h3>
-<table><tr><th>主題</th><th>他的條件</th><th>12/09 對照</th></tr>{levels_rows(k)}</table></div>""" for k in ORDER)
+<table><tr><th>主題</th><th>他的條件</th><th>{TWID} 對照</th></tr>{levels_rows(k)}</table></div>""" for k in ORDER)
 
 rep = {
  "__GENDATE__": GENDATE, "__HOST__": HOST,
- "__SENSEASOF__": f"{LATEST['d'][:4]}-{LATEST['d'][4:6]}-{LATEST['d'][6:]}",
+ "__SENSEASOF__": _sof,
  "__D0050__": d0050,
+ "__KPIWALL__": KPIWALL, "__NOTE1__": NOTE1, "__TWIINOTE__": TWIINOTE,
+ "__W0__": _md(days[0]), "__W1__": _md(days[-1]), "__TWID__": TWID,
  "__SNAP__": snap_rows(),
  "__TWII_FEAR__": twii_fear_svg(),
  "__CHANNELS__": channels_html,
