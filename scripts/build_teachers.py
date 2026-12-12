@@ -70,68 +70,67 @@ def half_split(rows):
     return avg(h1), avg(h2), len(h1), len(h2)
 
 # ---------- SVG  helpers ----------
-def twii_chart(n=120):
-    # 窗口 120 個交易日：空頭線（52週高×0.8）只在 52 週高改變時才移動，
-    # 45 天窗口內高點沒換＝看起來是平的；拉長才看得到它的階梯式變動。
-    seg = TW[-n:]
-    # 年線（MA240）與空頭線（52週高×0.8）＝時序序列，隨 K 線日期逐日上下移動
-    ma20_series, ma60_series, ma240_series, bear_series = [], [], [], []
-    for i in range(len(TW) - n, len(TW)):
-        window = closes[:i + 1]
-        ma20_series.append(sum(window[-20:]) / 20)
-        ma60_series.append(sum(window[-60:]) / 60)
-        ma240_series.append(sum(window[-240:]) / 240 if len(window) >= 240 else None)
-        win52 = window[-250:]
-        bear_series.append(max(win52) * 0.8 if len(win52) >= 250 else None)
-    W, H, PL, PR, PT, PB = 1060, 300, 60, 20, 16, 30
-    has_ohlc = all(("o" in r and "h" in r and "l" in r) for r in seg)
-    if has_ohlc:
-        lo = min(r["l"] for r in seg)
-        hi = max(r["h"] for r in seg)
-    else:
-        vals = [r["c"] for r in seg]
-        lo, hi = min(vals), max(vals)
-    pad = (hi - lo) * 0.08 if hi > lo else 1.0
-    vmin, vmax = lo - pad, hi + pad
-    X = lambda i: PL + (W - PL - PR) * (i + 0.5) / len(seg)  # K 棒中心
-    Y = lambda v: PT + (H - PT - PB) * (1 - (v - vmin) / (vmax - vmin))
-    Yc = lambda v: min(max(Y(v), PT), H - PB)  # 超出刻度時 clip 在圖內
-    parts = []
-    if has_ohlc:
-        # K 棒：紅＝收≥開（漲日）、綠＝收＜開（跌日）；細線＝當日最高／最低
-        slot = (W - PL - PR) / len(seg)
-        bw = max(slot * 0.62, 1.6)
-        for i, r in enumerate(seg):
-            o, h, l, c = r["o"], r["h"], r["l"], r["c"]
-            col = "#f2705f" if c >= o else "#3fbf85"
-            x = X(i)
-            parts.append(f'<line x1="{x:.1f}" y1="{Y(h):.1f}" x2="{x:.1f}" y2="{Y(l):.1f}" stroke="{col}" stroke-width="1"/>')
-            y1, y2 = Y(max(o, c)), Y(min(o, c))
-            parts.append(f'<rect x="{x - bw / 2:.1f}" y="{y1:.1f}" width="{bw:.1f}" height="{max(y2 - y1, 1.0):.1f}" fill="{col}"/>')
-    else:
-        pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
-        parts.append(f'<polyline points="{pts}" fill="none" stroke="#5aa9ff" stroke-width="2.5"/>')
-    labels = []
-    for series, c, lab in [(ma20_series, "#5aa9ff", f"MA20 {ma20:,.0f}"),
-                           (ma60_series, "#f0f3f8", f"MA60 {ma60:,.0f}"),
-                           (ma240_series, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
-                           (bear_series, "#c792ea", f"空頭線 {bear:,.0f}")]:
-        ppts = " ".join(f"{X(i):.1f},{Yc(v):.1f}" for i, v in enumerate(series) if v is not None)
-        if ppts:
-            parts.append(f'<polyline points="{ppts}" fill="none" stroke="{c}" stroke-width="1.5" stroke-dasharray="6 4"/>')
-            lastv = next(v for v in reversed(series) if v is not None)
-            labels.append([Yc(lastv) - 6, lab, c])
-    labels.sort(key=lambda t: t[0])  # 右側標籤由上而下排，間距不足 14px 往下推、避免重疊
-    for j in range(1, len(labels)):
-        if labels[j][0] - labels[j - 1][0] < 14:
-            labels[j][0] = labels[j - 1][0] + 14
-    for y, lab, c in labels:
-        parts.append(f'<text x="{W-PR-4}" y="{y:.1f}" fill="{c}" font-size="12" text-anchor="end">{lab}</text>')
-    parts.append(f'<text x="{PL}" y="{H-8}" fill="#9aa4b2" font-size="11">{seg[0]["d"]}</text>')
-    parts.append(f'<text x="{W-PR}" y="{H-8}" fill="#9aa4b2" font-size="11" text-anchor="end">{seg[-1]["d"]}（收 {last:,.0f}）</text>')
-    parts.append(f'<text x="{PL-8}" y="{PT+10}" fill="#9aa4b2" font-size="11" text-anchor="end">{vmax:,.0f}</text>')
-    parts.append(f'<text x="{PL-8}" y="{H-PB}" fill="#9aa4b2" font-size="11" text-anchor="end">{vmin:,.0f}</text>')
-    return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
+# ---------- 大盤 K 棒圖：頁內 JS 渲染＋左右拖曳平移 ----------
+TWII_JSON = json.dumps([{k: r[k] for k in ("d", "o", "h", "l", "c")} for r in TW],
+                       separators=(",", ":"))
+chart_js = r"""
+(function(){
+const TW=__TWII__,N=TW.length,C=TW.map(r=>r.c),WIN=120;
+const svg=document.getElementById('twiiSvg');
+if(!svg||!N)return;
+const W=1060,H=300,PL=60,PR=20,PT=16,PB=30;
+let END=N-1;
+const maAt=(i,n)=>i+1<n?null:(()=>{let s=0;for(let k=i-n+1;k<=i;k++)s+=C[k];return s/n;})();
+const bearAt=i=>{if(i+1<250)return null;let m=0;for(let k=i-249;k<=i;k++)m=Math.max(m,C[k]);return m*0.8;};
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+function render(){
+ const a=Math.max(0,END-WIN+1),b=END,seg=TW.slice(a,b+1);
+ let lo=Infinity,hi=-Infinity;for(const r of seg){if(r.l<lo)lo=r.l;if(r.h>hi)hi=r.h;}
+ const pad=hi>lo?(hi-lo)*0.08:1,vmin=lo-pad,vmax=hi+pad;
+ const X=i=>PL+(W-PL-PR)*(i+0.5)/seg.length;
+ const Y=v=>PT+(H-PT-PB)*(1-(v-vmin)/(vmax-vmin));
+ const Yc=v=>Math.min(Math.max(Y(v),PT),H-PB);
+ const p=[];
+ const slot=(W-PL-PR)/seg.length,bw=Math.max(slot*0.62,1.6);
+ seg.forEach((r,i)=>{const col=r.c>=r.o?'#f2705f':'#3fbf85',x=X(i);
+  p.push('<line x1="'+x.toFixed(1)+'" y1="'+Y(r.h).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+Y(r.l).toFixed(1)+'" stroke="'+col+'" stroke-width="1"/>');
+  const y1=Y(Math.max(r.o,r.c)),y2=Y(Math.min(r.o,r.c));
+  p.push('<rect x="'+(x-bw/2).toFixed(1)+'" y="'+y1.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(y2-y1,1).toFixed(1)+'" fill="'+col+'"/>');});
+ const defs=[[maAt(END,20),'#5aa9ff','MA20'],[maAt(END,60),'#f0f3f8','MA60'],
+             [maAt(END,240),'#e6b055','年線 MA240'],[bearAt(END),'#c792ea','空頭線']];
+ const labels=[];
+ for(const [lv,c,base] of defs){
+  if(lv==null)continue;
+  const pts=[];
+  for(let i=a;i<=b;i++){const v=base==='空頭線'?bearAt(i):(base==='年線 MA240'?maAt(i,240):(base==='MA60'?maAt(i,60):maAt(i,20)));
+   if(v!=null)pts.push(X(i-a).toFixed(1)+','+Yc(v).toFixed(1));}
+  if(pts.length)p.push('<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+c+'" stroke-width="1.5" stroke-dasharray="6 4"/>');
+  labels.push([Yc(lv)-6,base+' '+fmt(lv),c]);
+ }
+ labels.sort((u,v)=>u[0]-v[0]);
+ for(let j=1;j<labels.length;j++)if(labels[j][0]-labels[j-1][0]<14)labels[j][0]=labels[j-1][0]+14;
+ for(const it of labels)p.push('<text x="'+(W-PR-4)+'" y="'+it[0].toFixed(1)+'" fill="'+it[2]+'" font-size="12" text-anchor="end">'+it[1]+'</text>');
+ const e=seg[seg.length-1];
+ p.push('<text x="'+PL+'" y="'+(H-8)+'" fill="#9aa4b2" font-size="11">'+seg[0].d+'</text>');
+ p.push('<text x="'+(W-PR)+'" y="'+(H-8)+'" fill="#9aa4b2" font-size="11" text-anchor="end">'+e.d+'（收 '+fmt(e.c)+'）</text>');
+ p.push('<text x="'+(PL-8)+'" y="'+(PT+10)+'" fill="#9aa4b2" font-size="11" text-anchor="end">'+fmt(vmax)+'</text>');
+ p.push('<text x="'+(PL-8)+'" y="'+(H-PB)+'" fill="#9aa4b2" font-size="11" text-anchor="end">'+fmt(vmin)+'</text>');
+ svg.innerHTML=p.join('');
+}
+let drag=null;
+svg.addEventListener('pointerdown',ev=>{if(ev.pointerType==='mouse'&&ev.button!==0)return;
+ drag={x:ev.clientX,end:END,moved:false};try{svg.setPointerCapture(ev.pointerId);}catch(_){}});
+svg.addEventListener('pointermove',ev=>{if(!drag)return;const dx=ev.clientX-drag.x;
+ if(!drag.moved&&Math.abs(dx)<5)return;drag.moved=true;
+ const size=Math.min(WIN,N);if(size>=N)return;
+ const r=svg.getBoundingClientRect();const shift=Math.round(dx/Math.max(r.width,1)*size);
+ let e=drag.end-shift;e=Math.max(0,Math.min(N-1,e));
+ if(e!==END){END=e;svg.classList.add('panning');render();}});
+const up=()=>{drag=null;svg.classList.remove('panning');};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+render();
+})();
+""".replace("__TWII__", TWII_JSON)
 
 def sentiment_chart(rows):
     """左軸＝每日留言數（長條），右軸＝淨情緒 net%（折線）；頂部加圖例與軸註解。"""
@@ -414,6 +413,8 @@ li{{margin:8px 0}}
 .tabbtn{{background:var(--card2);color:var(--muted);border:1px solid var(--rule);border-radius:10px 10px 0 0;padding:10px 22px;font-size:15px;font-weight:700;cursor:pointer;margin-right:6px}}
 .tabbtn.cur{{background:var(--card);color:var(--accent);border-bottom:2px solid var(--accent)}}
 .sitenav{{background:#0d1117;border-bottom:1px solid var(--rule)}}.sn-in{{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:18px}}.sitenav a{{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}}.sitenav a:hover{{color:var(--ink)}}.sitenav a.cur{{color:var(--accent);border-bottom:2px solid var(--accent)}}
+#twiiSvg{{cursor:grab;touch-action:none}}
+#twiiSvg.panning{{cursor:grabbing}}
 </style>
 </head>
 <body>
@@ -437,8 +438,8 @@ li{{margin:8px 0}}
   <div class="kpi"><div class="l">空頭線（52週高×0.8）</div><div class="v">{bear:,.0f}</div></div>
   <div class="kpi"><div class="l">52 週高點</div><div class="v">{hi52:,.0f}</div></div>
  </div>
- <div style="margin-top:14px">{twii_chart()}</div>
- <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日。K 棒＝日 K（<b style="color:#f2705f">紅＝收盤≥開盤</b>、<b style="color:#3fbf85">綠＝收盤＜開盤</b>，細線＝當日最高／最低）。MA20、MA60、年線與空頭線皆為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
+ <div style="margin-top:14px"><svg id="twiiSvg" viewBox="0 0 1060 300" style="width:100%;height:auto"></svg></div>
+ <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日、可左右拖曳平移時間軸。K 棒＝日 K（<b style="color:#f2705f">紅＝收盤≥開盤</b>、<b style="color:#3fbf85">綠＝收盤＜開盤</b>，細線＝當日最高／最低）。MA20、MA60、年線與空頭線皆為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
 </div>
 
 <h2>分頁</h2>
@@ -456,6 +457,7 @@ function showTab(k){{
   document.querySelectorAll('.tabbtn').forEach(b=>{{if(b.textContent===names[k])b.classList.add('cur');}});
 }}
 </script>
+<script>{chart_js}</script>
 </body>
 </html>
 """
