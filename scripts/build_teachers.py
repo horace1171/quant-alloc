@@ -72,20 +72,29 @@ def half_split(rows):
 def twii_chart(n=45):
     seg = TW[-n:]
     vals = [r["c"] for r in seg]
+    # 年線（MA240）與空頭線（52週高×0.8）＝時序序列，隨 K 線日期逐日上下移動
+    ma240_series, bear_series = [], []
+    for i in range(len(TW) - n, len(TW)):
+        window = closes[:i + 1]
+        ma240_series.append(sum(window[-240:]) / 240 if len(window) >= 240 else None)
+        win52 = window[-250:]
+        bear_series.append(max(win52) * 0.8 if len(win52) >= 250 else None)
     W, H, PL, PR, PT, PB = 1060, 300, 60, 20, 16, 30
-    vmin = min(vals + [x for x in (ma240, bear) if x and min(vals) * 0.97 < x < max(vals) * 1.03])
-    vmax = max(vals + [x for x in (ma240, bear) if x and min(vals) * 0.97 < x < max(vals) * 1.03])
-    pad = (vmax - vmin) * 0.08
-    vmin, vmax = vmin - pad, vmax + pad
+    lo, hi = min(vals), max(vals)
+    pad = (hi - lo) * 0.08 if hi > lo else 1.0
+    vmin, vmax = lo - pad, hi + pad
     X = lambda i: PL + (W - PL - PR) * i / max(len(seg) - 1, 1)
     Y = lambda v: PT + (H - PT - PB) * (1 - (v - vmin) / (vmax - vmin))
+    Yc = lambda v: min(max(Y(v), PT), H - PB)  # 超出刻度時 clip 在圖內
     pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
     parts = [f'<polyline points="{pts}" fill="none" stroke="#5aa9ff" stroke-width="2.5"/>']
-    for lv, c, lab in [(ma240, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
-                       (bear, "#c792ea", f"空頭線 {bear:,.0f}")]:
-        if lv and vmin < lv < vmax:
-            parts.append(f'<line x1="{PL}" y1="{Y(lv):.1f}" x2="{W-PR}" y2="{Y(lv):.1f}" stroke="{c}" stroke-width="1.5" stroke-dasharray="6 4"/>')
-            parts.append(f'<text x="{W-PR-4}" y="{Y(lv)-6:.1f}" fill="{c}" font-size="12" text-anchor="end">{lab}</text>')
+    for series, c, lab in [(ma240_series, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
+                           (bear_series, "#c792ea", f"空頭線 {bear:,.0f}")]:
+        ppts = " ".join(f"{X(i):.1f},{Yc(v):.1f}" for i, v in enumerate(series) if v is not None)
+        if ppts:
+            parts.append(f'<polyline points="{ppts}" fill="none" stroke="{c}" stroke-width="1.5" stroke-dasharray="6 4"/>')
+            lastv = next(v for v in reversed(series) if v is not None)
+            parts.append(f'<text x="{W-PR-4}" y="{Yc(lastv)-6:.1f}" fill="{c}" font-size="12" text-anchor="end">{lab}</text>')
     parts.append(f'<text x="{PL}" y="{H-8}" fill="#9aa4b2" font-size="11">{seg[0]["d"]}</text>')
     parts.append(f'<text x="{W-PR}" y="{H-8}" fill="#9aa4b2" font-size="11" text-anchor="end">{seg[-1]["d"]}（收 {last:,.0f}）</text>')
     parts.append(f'<text x="{PL-8}" y="{PT+10}" fill="#9aa4b2" font-size="11" text-anchor="end">{vmax:,.0f}</text>')
