@@ -30,6 +30,7 @@ hi52_i = len(closes) - 1 - win[::-1].index(hi52)
 hi52_d = dates[hi52_i]
 hi60 = max(closes[-60:])
 ma60 = sum(closes[-60:]) / 60
+ma20 = sum(closes[-20:]) / 20
 ma240 = sum(closes[-240:]) / 240 if len(closes) >= 240 else None
 bear = hi52 * 0.8
 off_high = (last / hi60 - 1) * 100
@@ -74,9 +75,11 @@ def twii_chart(n=120):
     # 45 天窗口內高點沒換＝看起來是平的；拉長才看得到它的階梯式變動。
     seg = TW[-n:]
     # 年線（MA240）與空頭線（52週高×0.8）＝時序序列，隨 K 線日期逐日上下移動
-    ma240_series, bear_series = [], []
+    ma20_series, ma60_series, ma240_series, bear_series = [], [], [], []
     for i in range(len(TW) - n, len(TW)):
         window = closes[:i + 1]
+        ma20_series.append(sum(window[-20:]) / 20)
+        ma60_series.append(sum(window[-60:]) / 60)
         ma240_series.append(sum(window[-240:]) / 240 if len(window) >= 240 else None)
         win52 = window[-250:]
         bear_series.append(max(win52) * 0.8 if len(win52) >= 250 else None)
@@ -108,13 +111,22 @@ def twii_chart(n=120):
     else:
         pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
         parts.append(f'<polyline points="{pts}" fill="none" stroke="#5aa9ff" stroke-width="2.5"/>')
-    for series, c, lab in [(ma240_series, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
+    labels = []
+    for series, c, lab in [(ma20_series, "#5aa9ff", f"MA20 {ma20:,.0f}"),
+                           (ma60_series, "#f0f3f8", f"MA60 {ma60:,.0f}"),
+                           (ma240_series, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
                            (bear_series, "#c792ea", f"空頭線 {bear:,.0f}")]:
         ppts = " ".join(f"{X(i):.1f},{Yc(v):.1f}" for i, v in enumerate(series) if v is not None)
         if ppts:
             parts.append(f'<polyline points="{ppts}" fill="none" stroke="{c}" stroke-width="1.5" stroke-dasharray="6 4"/>')
             lastv = next(v for v in reversed(series) if v is not None)
-            parts.append(f'<text x="{W-PR-4}" y="{Yc(lastv)-6:.1f}" fill="{c}" font-size="12" text-anchor="end">{lab}</text>')
+            labels.append([Yc(lastv) - 6, lab, c])
+    labels.sort(key=lambda t: t[0])  # 右側標籤由上而下排，間距不足 14px 往下推、避免重疊
+    for j in range(1, len(labels)):
+        if labels[j][0] - labels[j - 1][0] < 14:
+            labels[j][0] = labels[j - 1][0] + 14
+    for y, lab, c in labels:
+        parts.append(f'<text x="{W-PR-4}" y="{y:.1f}" fill="{c}" font-size="12" text-anchor="end">{lab}</text>')
     parts.append(f'<text x="{PL}" y="{H-8}" fill="#9aa4b2" font-size="11">{seg[0]["d"]}</text>')
     parts.append(f'<text x="{W-PR}" y="{H-8}" fill="#9aa4b2" font-size="11" text-anchor="end">{seg[-1]["d"]}（收 {last:,.0f}）</text>')
     parts.append(f'<text x="{PL-8}" y="{PT+10}" fill="#9aa4b2" font-size="11" text-anchor="end">{vmax:,.0f}</text>')
@@ -426,7 +438,7 @@ li{{margin:8px 0}}
   <div class="kpi"><div class="l">52 週高點</div><div class="v">{hi52:,.0f}</div></div>
  </div>
  <div style="margin-top:14px">{twii_chart()}</div>
- <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日。K 棒＝日 K（<b style="color:#f2705f">紅＝收盤≥開盤</b>、<b style="color:#3fbf85">綠＝收盤＜開盤</b>，細線＝當日最高／最低）。年線與空頭線為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
+ <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日。K 棒＝日 K（<b style="color:#f2705f">紅＝收盤≥開盤</b>、<b style="color:#3fbf85">綠＝收盤＜開盤</b>，細線＝當日最高／最低）。MA20、MA60、年線與空頭線皆為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
 </div>
 
 <h2>分頁</h2>
