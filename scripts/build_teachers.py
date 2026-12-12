@@ -69,7 +69,9 @@ def half_split(rows):
     return avg(h1), avg(h2), len(h1), len(h2)
 
 # ---------- SVG  helpers ----------
-def twii_chart(n=45):
+def twii_chart(n=120):
+    # 窗口 120 個交易日：空頭線（52週高×0.8）只在 52 週高改變時才移動，
+    # 45 天窗口內高點沒換＝看起來是平的；拉長才看得到它的階梯式變動。
     seg = TW[-n:]
     vals = [r["c"] for r in seg]
     # 年線（MA240）與空頭線（52週高×0.8）＝時序序列，隨 K 線日期逐日上下移動
@@ -406,7 +408,7 @@ li{{margin:8px 0}}
   <div class="kpi"><div class="l">52 週高點</div><div class="v">{hi52:,.0f}</div></div>
  </div>
  <div style="margin-top:14px">{twii_chart()}</div>
- <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）。三位老師的線位與目標在各自分頁④對照。</div>
+ <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日。年線與空頭線為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
 </div>
 
 <h2>分頁</h2>
