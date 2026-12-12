@@ -130,48 +130,6 @@ def sentiment_chart(rows):
     parts.append(f'<text x="{PL-8}" y="{H-PB}" fill="#9aa4b2" font-size="10" text-anchor="end">0</text>')
     return f'<svg viewBox="0 0 {W} {H}" style="width:100%;height:auto">{"".join(parts)}</svg>'
 
-# ---------- Q 版牛與熊（用戶自己判看多／看空） ----------
-BULL_SVG = """<svg viewBox="0 0 120 120" class="mascot" aria-label="Q版牛">
-<path d="M33 45 Q13 36 20 13 Q40 20 45 37 Z" fill="#f6c66b"/>
-<path d="M87 45 Q107 36 100 13 Q80 20 75 37 Z" fill="#f6c66b"/>
-<ellipse cx="60" cy="67" rx="36" ry="32" fill="#e8574a"/>
-<ellipse cx="25" cy="56" rx="8" ry="6" fill="#c74438"/>
-<ellipse cx="95" cy="56" rx="8" ry="6" fill="#c74438"/>
-<circle cx="48" cy="61" r="4.2" fill="#1b2230"/><circle cx="49.6" cy="59.4" r="1.5" fill="#fff"/>
-<circle cx="72" cy="61" r="4.2" fill="#1b2230"/><circle cx="73.6" cy="59.4" r="1.5" fill="#fff"/>
-<ellipse cx="60" cy="81" rx="16" ry="11" fill="#f8b0a4"/>
-<ellipse cx="54" cy="81" rx="2.6" ry="3.6" fill="#7a2d24"/>
-<ellipse cx="66" cy="81" rx="2.6" ry="3.6" fill="#7a2d24"/>
-<circle cx="60" cy="92" r="6" fill="none" stroke="#f6c66b" stroke-width="2.6"/>
-<ellipse cx="38" cy="75" rx="5" ry="3" fill="#f8b0a4" opacity=".75"/>
-<ellipse cx="82" cy="75" rx="5" ry="3" fill="#f8b0a4" opacity=".75"/>
-</svg>"""
-
-BEAR_SVG = """<svg viewBox="0 0 120 120" class="mascot" aria-label="Q版熊">
-<circle cx="36" cy="28" r="13" fill="#2fa06a"/><circle cx="36" cy="28" r="6.5" fill="#7fd6ae"/>
-<circle cx="84" cy="28" r="13" fill="#2fa06a"/><circle cx="84" cy="28" r="6.5" fill="#7fd6ae"/>
-<ellipse cx="60" cy="67" rx="36" ry="32" fill="#2fa06a"/>
-<circle cx="48" cy="61" r="4.2" fill="#12251b"/><circle cx="49.6" cy="59.4" r="1.5" fill="#fff"/>
-<circle cx="72" cy="61" r="4.2" fill="#12251b"/><circle cx="73.6" cy="59.4" r="1.5" fill="#fff"/>
-<ellipse cx="60" cy="79" rx="14" ry="10" fill="#a7e3c6"/>
-<ellipse cx="60" cy="74.5" rx="5" ry="3.6" fill="#123f2c"/>
-<path d="M53 82 Q60 88 67 82" stroke="#123f2c" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-<ellipse cx="38" cy="75" rx="5" ry="3" fill="#7fd6ae" opacity=".8"/>
-<ellipse cx="82" cy="75" rx="5" ry="3" fill="#7fd6ae" opacity=".8"/>
-</svg>"""
-
-def judge_widget(key):
-    return f"""
- <div style="margin-top:14px;border-top:1px dashed var(--rule);padding-top:12px">
-  <h3 style="margin:0 0 4px">牛熊裁判｜這個由你判</h3>
-  <div class="sub">上面的數據只供參考；看多還是看空，你自己按——選完會記在瀏覽器裡（localStorage，不上傳）。</div>
-  <div style="display:flex;gap:14px;margin-top:10px;flex-wrap:wrap">
-   <button class="jbtn" id="judge-btn-{key}-bull" onclick="judgePick('{key}','bull')">{BULL_SVG}<span>我判：牛（看多）</span></button>
-   <button class="jbtn" id="judge-btn-{key}-bear" onclick="judgePick('{key}','bear')">{BEAR_SVG}<span>我判：熊（看空）</span></button>
-  </div>
-  <div class="note" id="judge-out-{key}" style="margin-top:10px">還沒選。</div>
- </div>"""
-
 # ---------- 內容（彙整自三份立場檔，2026-12-12 EP722 版本） ----------
 T_GOO = {
     "key": "gooaye", "name": "股癌", "handle": "gooaye",
@@ -330,7 +288,6 @@ def render_sentiment(t):
  </div>
  <p class="note" style="margin-top:10px">{trend_txt}{note}</p>
  <p class="note">怎麼讀：你的 panic-index 全史掃描（2026-12-09）顯示「情緒與當日漲跌相關弱＝溫度計非預測器」，但<b>高恐慌三分位組後 60 日平均 +15.0%（89% 為正）vs 低恐慌 +9.4%（74%）</b>＝恐慌留言有反向參考價值。淨情緒極低＋留言量爆量＝留意反向訊號。</p>
-  {judge_widget(ch)}
 </div>"""
 
 def render_levels(t):
@@ -416,10 +373,6 @@ li{{margin:8px 0}}
 .tabbtn{{background:var(--card2);color:var(--muted);border:1px solid var(--rule);border-radius:10px 10px 0 0;padding:10px 22px;font-size:15px;font-weight:700;cursor:pointer;margin-right:6px}}
 .tabbtn.cur{{background:var(--card);color:var(--accent);border-bottom:2px solid var(--accent)}}
 .sitenav{{background:#0d1117;border-bottom:1px solid var(--rule)}}.sn-in{{max-width:1100px;margin:0 auto;padding:8px 16px;display:flex;gap:18px}}.sitenav a{{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}}.sitenav a:hover{{color:var(--ink)}}.sitenav a.cur{{color:var(--accent);border-bottom:2px solid var(--accent)}}
-.jbtn{{background:var(--card2);border:1px solid var(--rule);border-radius:12px;padding:10px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ink);font-size:14px;font-weight:700}}
-.jbtn:hover{{border-color:var(--accent)}}
-.jbtn.sel{{outline:2px solid var(--warn);background:#2a2417}}
-.jbtn .mascot{{width:84px;height:84px}}
 </style>
 </head>
 <body>
@@ -454,23 +407,6 @@ li{{margin:8px 0}}
 <div class="sub" style="margin-top:30px">⚠＝立場檔標記的「未覆核／單路 ASR」引文，引用前要回影片核對｜本頁彙整版本日＝2026-12-12｜由 <code>{host_label()}</code> 於 {gen} 產生（scripts\\build_teachers.py）｜內容為影片分析整理，不是投資建議。</div>
 </div>
 <script>
-function judgePick(key,who){{
-  localStorage.setItem("judge-"+key,who+"|"+Date.now());
-  paintJudge(key);
-}}
-function paintJudge(key){{
-  const el=document.getElementById("judge-out-"+key);
-  if(!el)return;
-  const raw=localStorage.getItem("judge-"+key)||"";
-  const parts=raw.split("|");
-  const bb=document.getElementById("judge-btn-"+key+"-bull"),rb=document.getElementById("judge-btn-"+key+"-bear");
-  if(bb)bb.classList.toggle("sel",parts[0]==="bull");
-  if(rb)rb.classList.toggle("sel",parts[0]==="bear");
-  if(!parts[0]){{el.textContent="還沒選。";return;}}
-  const t=new Date(+parts[1]);
-  el.innerHTML="你的判斷：<b>"+(parts[0]==="bull"?"牛（看多）":"熊（看空）")+"</b>（"+t.toLocaleString("zh-TW")+"）——已記在這台瀏覽器，重載不會消失。";
-}}
-["gooaye","s178","daren888"].forEach(paintJudge);
 function showTab(k){{
   document.querySelectorAll('.tabpanel').forEach(p=>p.style.display='none');
   document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('cur'));
