@@ -73,7 +73,6 @@ def twii_chart(n=120):
     # 窗口 120 個交易日：空頭線（52週高×0.8）只在 52 週高改變時才移動，
     # 45 天窗口內高點沒換＝看起來是平的；拉長才看得到它的階梯式變動。
     seg = TW[-n:]
-    vals = [r["c"] for r in seg]
     # 年線（MA240）與空頭線（52週高×0.8）＝時序序列，隨 K 線日期逐日上下移動
     ma240_series, bear_series = [], []
     for i in range(len(TW) - n, len(TW)):
@@ -82,14 +81,33 @@ def twii_chart(n=120):
         win52 = window[-250:]
         bear_series.append(max(win52) * 0.8 if len(win52) >= 250 else None)
     W, H, PL, PR, PT, PB = 1060, 300, 60, 20, 16, 30
-    lo, hi = min(vals), max(vals)
+    has_ohlc = all(("o" in r and "h" in r and "l" in r) for r in seg)
+    if has_ohlc:
+        lo = min(r["l"] for r in seg)
+        hi = max(r["h"] for r in seg)
+    else:
+        vals = [r["c"] for r in seg]
+        lo, hi = min(vals), max(vals)
     pad = (hi - lo) * 0.08 if hi > lo else 1.0
     vmin, vmax = lo - pad, hi + pad
-    X = lambda i: PL + (W - PL - PR) * i / max(len(seg) - 1, 1)
+    X = lambda i: PL + (W - PL - PR) * (i + 0.5) / len(seg)  # K 棒中心
     Y = lambda v: PT + (H - PT - PB) * (1 - (v - vmin) / (vmax - vmin))
     Yc = lambda v: min(max(Y(v), PT), H - PB)  # 超出刻度時 clip 在圖內
-    pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
-    parts = [f'<polyline points="{pts}" fill="none" stroke="#5aa9ff" stroke-width="2.5"/>']
+    parts = []
+    if has_ohlc:
+        # K 棒：紅＝收≥開（漲日）、綠＝收＜開（跌日）；細線＝當日最高／最低
+        slot = (W - PL - PR) / len(seg)
+        bw = max(slot * 0.62, 1.6)
+        for i, r in enumerate(seg):
+            o, h, l, c = r["o"], r["h"], r["l"], r["c"]
+            col = "#f2705f" if c >= o else "#3fbf85"
+            x = X(i)
+            parts.append(f'<line x1="{x:.1f}" y1="{Y(h):.1f}" x2="{x:.1f}" y2="{Y(l):.1f}" stroke="{col}" stroke-width="1"/>')
+            y1, y2 = Y(max(o, c)), Y(min(o, c))
+            parts.append(f'<rect x="{x - bw / 2:.1f}" y="{y1:.1f}" width="{bw:.1f}" height="{max(y2 - y1, 1.0):.1f}" fill="{col}"/>')
+    else:
+        pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
+        parts.append(f'<polyline points="{pts}" fill="none" stroke="#5aa9ff" stroke-width="2.5"/>')
     for series, c, lab in [(ma240_series, "#e6b055", f"年線 MA240 {ma240:,.0f}"),
                            (bear_series, "#c792ea", f"空頭線 {bear:,.0f}")]:
         ppts = " ".join(f"{X(i):.1f},{Yc(v):.1f}" for i, v in enumerate(series) if v is not None)
@@ -408,7 +426,7 @@ li{{margin:8px 0}}
   <div class="kpi"><div class="l">52 週高點</div><div class="v">{hi52:,.0f}</div></div>
  </div>
  <div style="margin-top:14px">{twii_chart()}</div>
- <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日。年線與空頭線為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
+ <div class="note" style="margin-top:6px">資料＝Yahoo ^TWII 日線（data/twii.json，export_teacher_data.py 抓取）；窗口＝近 120 個交易日。K 棒＝日 K（<b style="color:#f2705f">紅＝收盤≥開盤</b>、<b style="color:#3fbf85">綠＝收盤＜開盤</b>，細線＝當日最高／最低）。年線與空頭線為逐日計算的時序線（空頭線只在 52 週高改變時移動）。三位老師的線位與目標在各自分頁④對照。</div>
 </div>
 
 <h2>分頁</h2>

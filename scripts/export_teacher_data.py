@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 r"""老師立場頁的資料來源：
-1) 抓 ^TWII 日線（近一年多的交易日）→ data\twii.json
+1) 抓 ^TWII 日線 OHLC（近一年多的交易日）→ data\twii.json（K 棒圖用開高低收）
 2) 從 panic-index 站的 data\channels.json 擷取最近 45 天的三頻道留言情緒計數
    → data\comments_sentiment.json
 panic-index 路徑用 --channels 指定（預設試幾種常見位置）；找不到就沿用舊檔。
@@ -27,7 +27,12 @@ def fetch_twii():
         if q["close"][i] is None:
             continue
         d = datetime.datetime.utcfromtimestamp(t).strftime("%Y-%m-%d")
-        rows.append({"d": d, "c": round(q["close"][i], 2)})
+        c = round(q["close"][i], 2)
+        # OHLC（K 棒圖用）；Yahoo 偶爾 o/h/l 缺值→以 c 補
+        o = round(q["open"][i], 2) if q.get("open") and q["open"][i] is not None else c
+        h = round(q["high"][i], 2) if q.get("high") and q["high"][i] is not None else c
+        l = round(q["low"][i], 2) if q.get("low") and q["low"][i] is not None else c
+        rows.append({"d": d, "o": o, "h": h, "l": l, "c": c})
     return rows
 
 def default_channels_paths():
